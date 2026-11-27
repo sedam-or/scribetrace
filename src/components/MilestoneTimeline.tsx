@@ -3,9 +3,11 @@ import { useEffect, useState } from "react";
 import type { Rpc } from "../rpc/rpc.ts";
 import { ZoteroError, type DiffLine, type Mark, type Milestone, type MilestoneDiff, type MilestoneReason } from "../rpc/types.ts";
 import { t, type StringKey } from "../strings.ts";
+import { formatMilestoneDiffMarkdown } from "../utils/quotes.ts";
 import { Button } from "./Button.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { ErrorBanner } from "./ErrorBanner.tsx";
+import { ToastNotice } from "./ToastNotice.tsx";
 
 type TimelineState =
   | { kind: "loading" }
@@ -69,6 +71,7 @@ export interface MilestoneTimelineListProps {
   onFromChange: (id: string) => void;
   onToChange: (id: string) => void;
   onCompare: () => void;
+  onRenameMilestone?: (milestoneId: string, label: string) => void;
 }
 
 export function MilestoneTimelineList({
@@ -80,7 +83,11 @@ export function MilestoneTimelineList({
   onFromChange,
   onToChange,
   onCompare,
+  onRenameMilestone,
 }: MilestoneTimelineListProps) {
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+
   return (
     <ol className="st-timeline">
       {milestones.map((milestone, index) => (
@@ -92,15 +99,51 @@ export function MilestoneTimelineList({
           <div className="st-timeline-content">
             <div className="st-timeline-header">
               <span className="st-timeline-title">{getMilestoneName(milestone)}</span>
-              <Button
-                size="small"
-                variant="ghost"
-                aria-expanded={activeMilestoneId === milestone.id}
-                onClick={() => onOpenCompare(index)}
-              >
-                {t("history.timeline.compare")}
-              </Button>
+              <div className="st-timeline-actions">
+                {onRenameMilestone && (
+                  <Button
+                    size="small"
+                    variant="ghost"
+                    onClick={() => {
+                      setRenamingId(milestone.id);
+                      setRenameDraft(milestone.label ?? "");
+                    }}
+                  >
+                    {t("history.milestone.rename.action")}
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  variant="ghost"
+                  aria-expanded={activeMilestoneId === milestone.id}
+                  onClick={() => onOpenCompare(index)}
+                >
+                  {t("history.timeline.compare")}
+                </Button>
+              </div>
             </div>
+            {renamingId === milestone.id && onRenameMilestone && (
+              <div className="st-rename-row">
+                <input
+                  type="text"
+                  className="st-input"
+                  value={renameDraft}
+                  placeholder={t("history.milestone.rename.prompt")}
+                  aria-label={t("history.milestone.rename.prompt")}
+                  onChange={(event) => setRenameDraft(event.currentTarget.value)}
+                />
+                <Button
+                  size="small"
+                  variant="primary"
+                  onClick={() => {
+                    onRenameMilestone(milestone.id, renameDraft);
+                    setRenamingId(null);
+                  }}
+                >
+                  {t("history.milestone.rename.action")}
+                </Button>
+              </div>
+            )}
             <div className="st-timeline-meta">
               {t(REASON_KEYS[milestone.reason])} · {formatMilestoneTime(milestone.ts)}
             </div>
@@ -140,36 +183,56 @@ export function MilestoneTimelineList({
 export interface MilestoneTimelineProps {
   rpc: Rpc;
   paperId: string;
+  paperTitle?: string;
 }
 
 /** Loads and compares milestones through the typed RPC. All mark text is rendered inert. */
-export function MilestoneTimeline({ rpc, paperId }: MilestoneTimelineProps) {
+export function MilestoneTimeline({ rpc, paperId, paperTitle }: MilestoneTimelineProps) {
   const [timelineState, setTimelineState] = useState<TimelineState>({ kind: "loading" });
   const [activeMilestoneId, setActiveMilestoneId] = useState<string | null>(null);
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [diffState, setDiffState] = useState<DiffState>({ kind: "idle" });
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadMilestones = (cancelledRef?: { cancelled: boolean }) => {
     setTimelineState({ kind: "loading" });
     if (!rpc.list_milestones) {
       setTimelineState({ kind: "error", code: "internal" });
-      return () => { cancelled = true; };
+      return;
     }
 
     void rpc.list_milestones(paperId).then(
       (milestones) => {
-        if (!cancelled) setTimelineState({ kind: "ready", milestones });
+        if (!cancelledRef?.cancelled) setTimelineState({ kind: "ready", milestones });
       },
       (error: unknown) => {
         const code = error instanceof ZoteroError ? error.code : "internal";
-        if (!cancelled) setTimelineState({ kind: "error", code });
+        if (!cancelledRef?.cancelled) setTimelineState({ kind: "error", code });
       },
     );
+  };
 
-    return () => { cancelled = true; };
+  useEffect(() => {
+    const stateRef = { cancelled: false };
+    loadMilestones(stateRef);
+    return () => { stateRef.cancelled = true; };
   }, [paperId, rpc]);
+
+  const handleRenameMilestone = async (milestoneId: string, label: string) => {
+    if (!rpc.renameMilestone) return;
+    const trimmed = label.trim();
+    await rpc.renameMilestone(paperId, milestoneId, trimmed.length > 0 ? trimmed : null);
+    loadMilestones();
+  };
+
+  const handleCopyDiff = async (diff: MilestoneDiff) => {
+    const md = formatMilestoneDiffMarkdown(paperTitle ?? paperId, diff);
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(md);
+    }
+    setCopyNotice(t("history.diff.copied"));
+  };
 
   const openCompare = (milestones: Milestone[], index: number) => {
     const current = milestones[index];
@@ -247,7 +310,10 @@ export function MilestoneTimeline({ rpc, paperId }: MilestoneTimelineProps) {
         onFromChange={updateFromMilestone}
         onToChange={updateToMilestone}
         onCompare={() => void compareMilestones()}
+        onRenameMilestone={rpc.renameMilestone ? (id, label) => void handleRenameMilestone(id, label) : undefined}
       />
+
+      {copyNotice && <ToastNotice message={copyNotice} visible />}
 
       {diffState.kind === "loading" && <p role="status">{t("history.timeline.loading")}</p>}
       {diffState.kind === "error" && diffState.code === "same" && (
@@ -261,12 +327,22 @@ export function MilestoneTimeline({ rpc, paperId }: MilestoneTimelineProps) {
       )}
       {diffState.kind === "ready" && (
         <section className="st-milestone-diff" aria-labelledby="milestone-diff-title" data-testid="milestone-diff">
-          <h3 id="milestone-diff-title">
-            {t("history.changes.title", {
-              from: getMilestoneName(timelineState.milestones.find(({ id }) => id === diffState.fromId)!),
-              to: getMilestoneName(timelineState.milestones.find(({ id }) => id === diffState.toId)!),
-            })}
-          </h3>
+          <div className="st-diff-header">
+            <h3 id="milestone-diff-title">
+              {t("history.changes.title", {
+                from: getMilestoneName(timelineState.milestones.find(({ id }) => id === diffState.fromId)!),
+                to: getMilestoneName(timelineState.milestones.find(({ id }) => id === diffState.toId)!),
+              })}
+            </h3>
+            <Button
+              size="small"
+              variant="secondary"
+              onClick={() => void handleCopyDiff(diffState.diff)}
+              data-testid="copy-diff-md-btn"
+            >
+              {t("history.diff.copy")}
+            </Button>
+          </div>
           {diffState.diff.added.length + diffState.diff.removed.length + diffState.diff.edited.length === 0
           && !diffState.diff.noteDiff.some((line) => line.op !== "equal") ? (
             <p>{t("history.changes.none")}</p>

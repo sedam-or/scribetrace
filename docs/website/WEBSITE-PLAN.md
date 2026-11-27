@@ -37,6 +37,7 @@ Selecting the optimal Static Site Generator is critical for long-term maintainab
 | **Primary Engine & Runtime** | Astro (Node.js / Vite-based) | React (Node.js / Webpack) | Vue 3 (Node.js / Vite) | Python / Jinja2 |
 | **Search Capabilities** | **Pagefind** (Built-in, local Wasm, multilingual, zero-config, offline) | Algolia DocSearch (cloud SaaS) or local Lunr plugin | Minisearch / Algolia DocSearch | Lunr.js / Search plugin |
 | **i18n Architecture** | **First-class native routing** (`/en/`, `/id/`), missing fallback detection, UI token dictionary | Native i18n (`/id/`), separate build passes per locale | Native i18n (`/id/`), manual routing configuration | `mkdocs-static-i18n` plugin (community maintained) |
+| **Documentation Versioning** | Starlight plugin (`starlight-versions`) or directory routes (`/v1/`, `/v2/`) | Built-in CLI snapshot versioning (`docs:version`) | Manual directory routing or multi-config | `mike` CLI multi-version deployments via git branches |
 | **Content & Marketing Blending** | **Exceptional** (Islands architecture: docs coexist with rich marketing pages and zero-JS landing pages) | Good (custom React pages supported, but heavier JS bundle) | Good (Vue components in Markdown, lightweight) | Moderate (strictly doc-oriented; complex landing pages require raw HTML/Jinja hacks) |
 | **Client-Side JS Overhead** | **Zero JS by default** (hydrates only interactive UI islands like the OS download selector) | Heavy (~150–300 KB hydration bundle per page load) | Light (~40–80 KB Vue runtime) | Zero JS runtime (except client search script) |
 | **Build Speed (500 pages)** | Fast (~3.5 s via esbuild/Vite) | Moderate (~18–25 s via Webpack 5) | Extremely Fast (~2.1 s via Vite) | Fast (~4.2 s via Python) |
@@ -46,9 +47,9 @@ Selecting the optimal Static Site Generator is critical for long-term maintainab
 
 ---
 
-### 2.2 Architectural Decision Record: ADR-0014
+### 2.2 Architectural Decision Record: ADR-0015
 
-#### Title: ADR-0014 — Selection of Astro Starlight for ScribeTrace Website & Documentation Platform
+#### Title: ADR-0015 — Selection of Astro Starlight for ScribeTrace Website & Documentation Platform
 
 * **Status:** Accepted
 * **Date:** 2026-11-06

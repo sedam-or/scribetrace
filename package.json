@@ -1,7 +1,7 @@
 {
   "name": "scribetrace-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "license": "Apache-2.0",
   "packageManager": "pnpm@9.15.9",
@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:web": "pnpm build && node tools/build-web-bundle.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "node tools/lint-ui-boundaries.mjs && node --test \"tools/*.test.mjs\"",
     "test": "tsc -p tsconfig.test.json && node --test \".test-out/tests-ui/*.test.js\""

@@ -38,6 +38,14 @@ export interface MilestoneRenameEventPayload {
 
 export interface WorkspaceInfo {
   path: string;
+  name?: string;
+  isSample?: boolean;
+}
+
+export interface ObsidianExportReport {
+  written: number;
+  skipped: number;
+  targetPath: string;
 }
 
 export interface ImportReport {

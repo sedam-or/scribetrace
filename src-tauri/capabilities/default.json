@@ -6,9 +6,18 @@
   "permissions": [
     "allow-choose-folder",
     "allow-get-workspace",
+    "allow-list-workspaces",
+    "allow-switch-workspace",
     "allow-list-zotero-papers",
     "allow-import-marks",
     "allow-read-history",
+    "allow-list-milestones",
+    "allow-milestone-diff",
+    "allow-rename-milestone",
+    "allow-forget-paper",
+    "allow-read-note",
+    "allow-save-note",
+    "allow-export-obsidian",
     "allow-open-external"
   ]
 }

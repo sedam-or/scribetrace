@@ -70,13 +70,25 @@ fn import_then_read_round_trips_through_ipc() {
         vec![
             "allow-choose-folder",
             "allow-get-workspace",
+            "allow-list-workspaces",
+            "allow-switch-workspace",
             "allow-list-zotero-papers",
             "allow-import-marks",
             "allow-read-history",
+            "allow-list-milestones",
+            "allow-milestone-diff",
+            "allow-rename-milestone",
+            "allow-forget-paper",
+            "allow-read-note",
+            "allow-save-note",
+            "allow-export-obsidian",
             "allow-open-external"
         ],
-        "Capabilities allowlist must strictly match the 6 allowed commands"
+        "Capabilities allowlist must strictly match the 15 allowed commands"
     );
+
+    // SEC-18: switch_workspace must reject paths not approved by choose_folder.
+    assert!(call("switch_workspace", serde_json::json!({ "path": "/tmp" })).is_err());
 
     // SEC-16/18: Arbitrary filesystem access is denied.
     assert!(call(

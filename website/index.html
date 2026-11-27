@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScribeTrace — Remember how your reading changed.</title>
+  <meta name="description" content="A local-first research companion for Zotero and Obsidian. Ready in 3 steps, stored in open files you own." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">ST</span>
+        <span class="brand-name">ScribeTrace</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#three-steps" data-i18n="nav.steps">3 Steps</a>
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
+        <a href="#docs" data-i18n="nav.docs">Docs</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" id="lang-toggle" class="btn btn-ghost btn-sm">ID / EN</button>
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-sm" data-i18n="theme.light">Theme: Light</button>
+        <a href="./app/" class="btn btn-primary btn-sm" data-i18n="nav.sandbox">Open Web Sandbox</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow" data-i18n="hero.eyebrow">Apache-2.0 · Local-First · No Account · No Telemetry</p>
+        <h1 data-i18n="hero.title">Remember how your reading changed.</h1>
+        <p class="hero-sub" data-i18n="hero.sub">
+          A local-first research companion for Zotero and Obsidian. Ready in 3 steps, stored in open .scribetrace/ files you own.
+        </p>
+        <div class="hero-cta">
+          <a href="#download" class="btn btn-primary" data-i18n="hero.cta.download">Download v1.0.0</a>
+          <a href="./app/" class="btn btn-secondary" data-i18n="hero.cta.web">Try Web Sandbox</a>
+        </div>
+        <p class="independent-note" data-i18n="hero.independent">
+          ScribeTrace is an independent project, not affiliated with or endorsed by Zotero or Obsidian.
+        </p>
+      </div>
+    </section>
+
+    <section id="three-steps" class="section section-alt">
+      <div class="container">
+        <h2 data-i18n="steps.title">Ready in 3 steps</h2>
+        <p class="section-lead" data-i18n="steps.lead">No background daemon, no forced migration. Keep reading in Zotero or your browser.</p>
+        <div class="grid-3">
+          <article class="card">
+            <span class="step-num">1</span>
+            <h3 data-i18n="steps.1.title">Pick a Workspace</h3>
+            <p data-i18n="steps.1.body">Separate thesis chapters, confidential peer reviews, and side projects into isolated .scribetrace/ folders—or try Sample Project in one click.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">2</span>
+            <h3 data-i18n="steps.2.title">Connect Zotero or Drop PDF</h3>
+            <p data-i18n="steps.2.body">Read marks from local Zotero 7 on click/focus, or drop a local PDF and paste an arXiv/DOI link directly inside the Web Sandbox.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">3</span>
+            <h3 data-i18n="steps.3.title">Compare Milestones &amp; Export</h3>
+            <p data-i18n="steps.3.body">See marks added, edited, or removed between milestones, copy quotes as Obsidian Callouts or Pandoc, and export one-way to your vault.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <h2 data-i18n="features.title">Built for researchers who own their notes</h2>
+        <div class="grid-2">
+          <article class="card">
+            <h3 data-i18n="features.1.title">Milestone Diff Timeline</h3>
+            <p data-i18n="features.1.body">Compare any two reading milestones ("First Skim" vs "Rebuttal") and export the exact diff summary in Markdown.</p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.2.title">Open JSONL Format + CLI</h3>
+            <p data-i18n="features.2.body">Every event appends to per-device .jsonl files readable without the app and verified by scribetrace-cli.</p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.3.title">Forget Confidential History</h3>
+            <p data-i18n="features.3.body">Erase local history files for embargoed or NDA manuscripts and emit a purge record across synced devices.</p>
+          </article>
+          <article class="card">
+            <h3 data-i18n="features.4.title">Dual-Track: Desktop + Web</h3>
+            <p data-i18n="features.4.body">Run natively via Tauri (macOS, Windows, Linux) or use the client-side Web Sandbox with OpenAlex OA lookup.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section section-alt">
+      <div class="container">
+        <h2 data-i18n="download.title">Download ScribeTrace v1.0.0</h2>
+        <p class="section-lead" data-i18n="download.lead">Verify every release against published SHA256SUMS on GitHub Releases.</p>
+        <div class="grid-3">
+          <article class="card">
+            <h3>macOS</h3>
+            <p class="muted">.dmg &amp; .app (Universal)</p>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/sedam-or/scribetrace/releases/tag/v1.0.0" rel="noopener noreferrer">Download macOS</a>
+          </article>
+          <article class="card">
+            <h3>Windows</h3>
+            <p class="muted">.msi &amp; .exe (x64)</p>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/sedam-or/scribetrace/releases/tag/v1.0.0" rel="noopener noreferrer">Download Windows</a>
+          </article>
+          <article class="card">
+            <h3>Linux</h3>
+            <p class="muted">.AppImage &amp; .deb</p>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/sedam-or/scribetrace/releases/tag/v1.0.0" rel="noopener noreferrer">Download Linux</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="section">
+      <div class="container">
+        <h2 data-i18n="docs.title">Documentation &amp; Open Specification</h2>
+        <div class="docs-list">
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/USER-GUIDE.md" rel="noopener noreferrer">User Guide (Quickstart)</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/spec/FORMAT.md" rel="noopener noreferrer">Open History Format (v0 Spec)</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/SECURITY-REQUIREMENTS.md" rel="noopener noreferrer">Security &amp; Threat Model</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/CHANGELOG.md" rel="noopener noreferrer">Changelog (v1.0.0)</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>ScribeTrace · Apache-2.0 License</span>
+      <a href="./.well-known/security.txt">security.txt</a>
+      <a href="https://github.com/sedam-or/scribetrace" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </footer>
+
+  <script src="./main.js"></script>
+</body>
+</html>

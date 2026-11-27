@@ -16,4 +16,7 @@ pub use event::{
 pub use ids::{DeviceId, DomainError, PaperId};
 pub use line::{classify_line, BadLine, LineClass};
 pub use mark::Mark;
-pub use milestone::{changed_since_last, cut_of, milestones, Milestone};
+pub use milestone::{
+    changed_since_last, compute_milestone_diff, cut_of, diff_line_slices, marks_at_cut, milestones,
+    DiffLine, DiffOp, EditedMark, Milestone, MilestoneDiff,
+};

@@ -114,9 +114,9 @@ Sign off your commits with `git commit -s` (see CONTRIBUTING).
 
 **What and why.** The UI reads every string from one English file. A second language makes ScribeTrace usable for more researchers. The loader in `src/strings.ts` currently has only one file.
 
-**Decided.** The locale is chosen at startup from the primary language subtag of the OS locale (for example `de` from `de-DE`). Only locales bundled as static imports are used, listed in one constant in `src/strings.ts`. No runtime fetching and no user setting in v1. A missing key falls back to English. Spanish is the proposed first second locale; the maintainers can change it before work starts.
+**Decided.** The locale is chosen at startup from the primary language subtag of the OS locale (for example `de` from `de-DE`). Only locales bundled as static imports are used, listed in one constant in `src/strings.ts`. No runtime fetching and no user setting in v1. A missing key falls back to English. The second locale is Indonesian (`id`), decided by the owner. The new file is `src/strings/id.json`.
 
-**Where.** `src/strings.ts`, `src/strings/en.json`, new file `src/strings/<locale>.json`, `tests-ui/strings.test.ts`.
+**Where.** `src/strings.ts`, `src/strings/en.json`, new file `src/strings/id.json`, `tests-ui/strings.test.ts`.
 
 **Acceptance criteria.**
 1. The loader follows the decided rule above, and the new locale is one static import in the constant in `src/strings.ts`.
@@ -259,7 +259,7 @@ Sign off your commits with `git commit -s` (see CONTRIBUTING).
 2. The manifest asks only for the file access it needs (the folder the user picks), and the PR lists each permission with a reason.
 3. The readme says this is a local build and does not publish anything.
 
-**Scope.** Not phase one: AppImage is the first release (see `docs/DECISION-LOG.md`); the `.deb` builds but is not a gate. Local build files only.
+**Scope.** Not phase one: AppImage is the first release (see `docs/DECISION-LOG.md`); the `.deb` builds but is not a gate. Local build files only; publishing stays with the owner.
 
 **Maintainer note.** Publishing to any store is out of scope and is not part of this issue.
 
@@ -282,7 +282,7 @@ Sign off your commits with `git commit -s` (see CONTRIBUTING).
 2. `.SRCINFO` matches the `PKGBUILD` (`makepkg --printsrcinfo` output).
 3. Nothing is uploaded to the AUR in this issue.
 
-**Scope.** Not phase one: AppImage is the first release (see `docs/DECISION-LOG.md`); the `.deb` builds but is not a gate. Local build files only.
+**Scope.** Not phase one: AppImage is the first release (see `docs/DECISION-LOG.md`); the `.deb` builds but is not a gate. Local build files only; publishing stays with the owner.
 
 **Maintainer note.** Publication to the AUR is a release step and is done by the maintainers only.
 

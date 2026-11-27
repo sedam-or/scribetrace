@@ -246,23 +246,50 @@ function diffNoteLines(before: string | null, after: string | null): MilestoneDi
   return lines;
 }
 
+export const SAMPLE_WORKSPACE_PATH = "sample://scribetrace-demo";
+
+/** Built-in sample workspace used by "Try with Sample Project" (R-36). */
+export function createSampleRpc(): Rpc {
+  return createMockRpc(BASE_MILESTONE_MARKS.slice(0, 3), {
+    initialWorkspace: SAMPLE_WORKSPACE_PATH,
+    papers: FIXTURE_PAPERS,
+  });
+}
+
 /** In-memory Rpc for tests and for running the UI without the shell. */
 export function createMockRpc(
   marks: Mark[] = [],
   options: MockRpcOptions = {},
 ): Rpc {
   const history: HistoryEvent[] = [];
+  const notesByPaper = new Map<string, string>();
+  const renamedLabels = new Map<string, string | null>();
+  const purgedPapers = new Set<string>();
   let currentWorkspace: string | null = options.initialWorkspace !== undefined ? options.initialWorkspace : "/mock/workspace";
+  const workspaces: string[] = currentWorkspace ? [currentWorkspace] : [];
   const papers = options.papers ?? FIXTURE_PAPERS;
 
   return {
     chooseFolder: () => {
       const selected = options.chosenFolder !== undefined ? options.chosenFolder : "/home/user/research";
       currentWorkspace = selected;
+      if (selected && !workspaces.includes(selected)) {
+        workspaces.push(selected);
+      }
       return Promise.resolve(selected ? { path: selected } : null);
     },
     getWorkspace: () => {
       return Promise.resolve(currentWorkspace ? { path: currentWorkspace } : null);
+    },
+    listWorkspaces: () => {
+      return Promise.resolve(workspaces.map((path) => ({ path })));
+    },
+    switchWorkspace: (path) => {
+      if (!workspaces.includes(path)) {
+        return Promise.reject(new ZoteroError("internal"));
+      }
+      currentWorkspace = path;
+      return Promise.resolve({ path });
     },
     connectZotero: () => {
       if (options.failZoteroCode) {
@@ -298,17 +325,44 @@ export function createMockRpc(
       return Promise.resolve({ imported: marks.length, milestone: marks.length ? "mock-milestone" : null });
     },
     readHistory: (paperId) => Promise.resolve(
-      paperId === FIXTURE_PAPERS[0]?.id
-        ? [...FIXTURE_VISIBLE_HISTORY, ...history].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq)
-        : [...history],
+      purgedPapers.has(paperId)
+        ? []
+        : paperId === FIXTURE_PAPERS[0]?.id
+          ? [...FIXTURE_VISIBLE_HISTORY, ...history].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq)
+          : [...history],
     ),
-    list_milestones: () => Promise.resolve(FIXTURE_MILESTONES.map((milestone) => ({ ...milestone, upto: { ...milestone.upto } }))),
+    list_milestones: (paperId) => Promise.resolve(
+      purgedPapers.has(paperId)
+        ? []
+        : FIXTURE_MILESTONES.map((milestone) => ({
+            ...milestone,
+            label: renamedLabels.has(milestone.id) ? renamedLabels.get(milestone.id) ?? null : milestone.label,
+            upto: { ...milestone.upto },
+          })),
+    ),
     milestone_diff: (_paperId, fromId, toId) => {
       const before = MILESTONE_SNAPSHOTS[fromId];
       const after = MILESTONE_SNAPSHOTS[toId];
       if (!before || !after) return Promise.reject(new ZoteroError("milestone_missing"));
       return Promise.resolve(diffMilestoneMarks(fromId, toId, before, after));
     },
+    renameMilestone: (_paperId, milestoneId, label) => {
+      if (!FIXTURE_MILESTONES.some((m) => m.id === milestoneId)) return Promise.resolve(false);
+      renamedLabels.set(milestoneId, label);
+      return Promise.resolve(true);
+    },
+    forgetPaper: (paperId) => {
+      purgedPapers.add(paperId);
+      notesByPaper.delete(paperId);
+      return Promise.resolve(1);
+    },
+    readNote: (paperId) => Promise.resolve(notesByPaper.get(paperId) ?? ""),
+    saveNote: (paperId, content) => {
+      notesByPaper.set(paperId, content);
+      return Promise.resolve();
+    },
+    exportObsidian: (paperId) =>
+      Promise.resolve({ written: 1, skipped: 0, targetPath: `/mock/obsidian/ScribeTrace/${paperId}.md` }),
     open_external: ({ paperId, target }: PaperLinkRequest) => {
       const paper = papers.find((item) => item.id === paperId);
       if (!paper) return Promise.reject(new ZoteroError("attachment_unresolved"));

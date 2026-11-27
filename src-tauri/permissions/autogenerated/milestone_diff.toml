@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-milestone-diff"
+description = "Enables the milestone_diff command without any pre-configured scope."
+commands.allow = ["milestone_diff"]
+
+[[permission]]
+identifier = "deny-milestone-diff"
+description = "Denies the milestone_diff command without any pre-configured scope."
+commands.deny = ["milestone_diff"]

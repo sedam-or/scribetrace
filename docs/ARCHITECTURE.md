@@ -1,30 +1,39 @@
-# ScribeTrace: Architecture (v3.0, lean)
+# ScribeTrace: Architecture (v4.0, Dual-Track Desktop + Web WASM)
 
-**Date:** 2026-11-05 · **Platforms:** Linux, Windows 10+, macOS 12+ · **License:** Apache-2.0 (assumed)  
-**Rule for this file:** nothing stays without a user-visible need or a security item behind it; everything else is in "Later" with a trigger. Details live in the ADRs; spikes in [PROTOTYPE-PLAN](PROTOTYPE-PLAN.md). Old requirement IDs (F1–F7) are being renumbered by pm, so this file traces **capabilities**.
+**Date:** 2026-11-25 · **Platforms:** Desktop (Linux, Windows 10+, macOS 12+) + Web (Modern Browsers via WASM) · **License:** Apache-2.0 (core & web client)  
+**Rule for this file:** nothing stays without a user-visible need or a security item behind it; everything else is in "Later" with a trigger. Details live in the ADRs (including [ADR 0016](adr/0016-web-wasm-oa-proxy-and-repo-split.md)).
 
 ## 1. Goal and constraints
-ScribeTrace keeps the **history** of how your reading marks and notes change, as a companion to Zotero and Obsidian, not a replacement. Fixed by the user: desktop; PDF + Markdown only (EPUB/HTML later); open format; local `.scribetrace/` folder; open source; **lightweight is a selling point**.
-Constraints: sources are never modified; plain files readable without the app; one network destination (Zotero on this computer); small team, so boring mainstream tools.
+ScribeTrace keeps the **history** of how your reading marks and notes change across both:
+1. **Desktop Companion:** Works beside Zotero 7 (`127.0.0.1:23119`) and Obsidian using plain `.scribetrace/` files (`scribetrace-core` native + `scribetrace-cli`).
+2. **Web Sandbox Viewer (Free):** Shares the React UI (`src/`) and compiles `scribetrace-core` to **WASM** (`scribetrace-wasm`), storing state client-side in OPFS/IndexedDB, rendering PDFs in an isolated `PDF.js` worker, and resolving Open-Access links via OpenAlex/Unpaywall + a strict **Serverless OA Proxy**.
+Constraints: sources are never modified; plain `.scribetrace/` files remain portable without the app; Desktop makes zero outbound connections except Zotero loopback unless the user explicitly opts into Phase 2 E2EE Cloud Sync.
 
 ## 2. Context
 ```mermaid
 flowchart LR
-  user([User]) --> app["ScribeTrace app\n(Tauri window + Rust core)"]
+  user([User]) --> desktop["Desktop App\n(Tauri + Native Rust Core)"]
+  user --> web["Web Sandbox\n(React + PDF.js + Core WASM)"]
   cli["scribetrace CLI"] --> files
-  app --> files[(".scribetrace/ folder\nplain files, synced by the user's tool")]
-  app -- "127.0.0.1, on click" --> zotero["Zotero (running locally)"]
-  app -- "export on click" --> obsidian["Obsidian vault folder"]
-  app -. "Check for updates: opens browser" .-> web["Release page"]
+  desktop --> files[(".scribetrace/ folder\nplain JSONL files")]
+  desktop -- "127.0.0.1, on click/focus" --> zotero["Zotero (running locally)"]
+  desktop -- "export on click" --> obsidian["Obsidian vault folder"]
+  web --> opfs[("Browser OPFS / Local Dir")]
+  web -- "DOI / OA metadata" --> openalex["OpenAlex / Unpaywall / arXiv API"]
+  web -- "CORS-safe OA PDF fetch" --> oaproxy["Serverless OA Proxy\n(OA allowlist, anti-SSRF)"]
+  desktop -. "Phase 2 Opt-in E2EE" .-> cloud["Cloud Sync / Lab Backend\n(Separate Private Repo)"]
+  web -. "Phase 2 Opt-in E2EE" .-> cloud
 ```
 
 ## 3. Layers (clean architecture) and the dependency rule
 | Layer | Contains | Crate / folder |
 |---|---|---|
-| **Domain** | Events, union merge, purge visibility, milestones, note revisions. Pure functions: no I/O, no clock | `scribetrace-core::domain` |
-| **Application** | Use cases: import/refresh, open paper, save note, restore, forget, export. Defines the ports (traits) it needs | `scribetrace-core::app` |
-| **Adapters** | Log files, device store, Zotero broker (HTTP), exporter, (Stage 2) PDF anchoring. Implement the ports | `scribetrace-core::adapters`, `scribetrace-zotero` |
-| **UI** | Tauri shell + React window; CLI. Reach use cases only through typed, allow-listed commands | `app/`, `scribetrace-cli` |
+| **Domain** | Events, union merge, purge visibility, milestones, note revisions, PDF fingerprint IDs. Pure functions: no I/O, no clock, WASM-safe by default | `scribetrace-core::domain` |
+| **Application** | Use cases: import/refresh, open paper, save note, restore, forget, export, OA resolution orchestration. Defines the ports (traits) it needs | `scribetrace-core::application` |
+| **Adapters (Native)** | `std::fs` log store, device store, Zotero `ureq` HTTP broker (behind `native-adapters` Cargo feature) | `scribetrace-core::adapters` |
+| **Adapters (WASM / Web)** | OPFS/IndexedDB log store, Web Crypto device ID, JS/fetch bridge for OpenAlex & Serverless OA Proxy | `src-wasm` / `src/rpc/web-wasm-rpc.ts` |
+| **Adapters (Phase 2 Cloud)** | Opt-in E2EE Sync Port implementation (encrypted chunk push/pull to Cloud backend) | `scribetrace-core` Sync trait (Phase 2) |
+| **UI** | Shared React UI (`src/`) consuming typed `Rpc` interface (`TauriRpc` on Desktop, `WebWasmRpc` on Web) + `scribetrace-cli` | `src/`, `src-tauri/`, `src-cli/` |
 
 **Dependency rule:** source code points inward only: UI and adapters → application → domain. The domain imports nothing; the window has no file, socket or OS access. *Why:* every rule is testable without a window, a disk or Zotero, and the CLI reuses the same core.
 Shared: `scribetrace-format` (types, validators, `spec/` vectors); `tests/fixtures/zotero/` holds recorded Zotero answers.

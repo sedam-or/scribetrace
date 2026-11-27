@@ -33,9 +33,18 @@ pub fn register_with_session<R: tauri::Runtime>(
         .invoke_handler(tauri::generate_handler![
             commands::choose_folder,
             commands::get_workspace,
+            commands::list_workspaces,
+            commands::switch_workspace,
             commands::list_zotero_papers,
             commands::import_marks,
             commands::read_history,
+            commands::list_milestones,
+            commands::milestone_diff,
+            commands::rename_milestone,
+            commands::forget_paper,
+            commands::read_note,
+            commands::save_note,
+            commands::export_obsidian,
             commands::open_external
         ])
 }

@@ -19,6 +19,7 @@ target/
 # Node.js dependencies and outputs
 node_modules/
 dist/
+dist-pages/
 build/
 .pnpm-store/
 npm-debug.log*

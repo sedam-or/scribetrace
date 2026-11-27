@@ -5,6 +5,14 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-11-27
+### Added
+- **Multi-Workspace Support (`SEC-18` compliant):** Approved workspace tracking in `Session` (`list_workspaces`, `switch_workspace`), header Workspace Switcher, and `+ Workspace` action.
+- **Day-1 & Habit Hooks (`R-36`–`R-38`):** 1-click **Try with Sample Project** demo mode (`createSampleRpc`), **Paper Search** filter, **On-Focus Zotero Refresh** prompt (`window` focus check with zero background polling), **Quote Format Presets** (`Obsidian Callout`, `Pandoc`, `Plain`), and **Markdown Milestone Diff Summary** copy.
+- **Full Desktop Use Cases Wired End-to-End:** `list_milestones`, `milestone_diff`, `rename_milestone`, `forget_paper` (`R-16`), `read_note`/`save_note` (`R-14`), and one-way `export_obsidian` (`R-17`, marker-protected) across `scribetrace-core`, `scribetrace-shell`, and the React UI.
+- **Web Sandbox & WASM Foundation (`R-40`–`R-43`, ADR 0016):** `scribetrace-core` feature-gated (`native-adapters`), new `scribetrace-wasm` crate, `WebSandboxView` (local PDF drop with SHA-256 fingerprint, OpenAlex/arXiv OA resolution, closed-access fallback, reflowable notes, `.scribetrace.jsonl` & Markdown export), and `tools/oa-proxy/` Serverless OA Proxy with OA allowlist & anti-SSRF guards.
+- **Cross-Platform Release Matrix:** `.github/workflows/release.yml` updated for Linux (`deb`, `AppImage`), macOS (`dmg`, `app`), and Windows (`msi`, `nsis`).
+
 ## [Unreleased]
 ### Added
 - Initial project scaffolding and open-source community health files (Apache-2.0).

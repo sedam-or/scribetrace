@@ -29,6 +29,8 @@ pub enum SourceErrorCode {
     NoZoteroKey,
     /// No current Zotero paper/attachment metadata is available for the paper id.
     AttachmentUnresolved,
+    /// Requested milestone id was not found in visible history.
+    MilestoneMissing,
     /// Internal store or IO failure.
     Internal,
 }
@@ -47,6 +49,7 @@ impl SourceErrorCode {
             Self::NoPdf => "no_pdf",
             Self::NoZoteroKey => "no_zotero_key",
             Self::AttachmentUnresolved => "attachment_unresolved",
+            Self::MilestoneMissing => "milestone_missing",
             Self::Internal => "internal",
         }
     }
@@ -152,6 +155,9 @@ pub enum AppError {
     /// See [`DomainError`].
     #[error(transparent)]
     Domain(#[from] DomainError),
+    /// Requested milestone was not found.
+    #[error("milestone not found: {0}")]
+    MilestoneMissing(String),
 }
 
 impl AppError {
@@ -161,6 +167,7 @@ impl AppError {
             Self::Source(s) => s.code(),
             Self::Store(_) => SourceErrorCode::Internal,
             Self::Domain(_) => SourceErrorCode::BadAnswer,
+            Self::MilestoneMissing(_) => SourceErrorCode::MilestoneMissing,
         }
     }
 }
@@ -225,6 +232,10 @@ pub trait HistoryStore {
     }
     /// Full report of all events, visible events, and bad line counts across devices.
     fn read_report(&self, paper: &PaperId) -> Result<ReadReport, StoreError>;
+    /// Deletes local per-device log files for `paper` (used by `Forget` / R-16). Returns files removed.
+    fn delete_paper_files(&self, _paper: &PaperId) -> Result<usize, StoreError> {
+        Ok(0)
+    }
 }
 
 /// Device state storage manager in per-user app storage (Slice 2, R-08, SEC-34).

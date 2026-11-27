@@ -7,20 +7,21 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ADAPTER = "src/rpc/tauri-adapter.ts";
+const WEB_OA_ADAPTER = "src/rpc/web-oa-adapter.ts";
 const ENTRY = "src/main.tsx";
 const builtins = new Set(builtinModules.map((m) => m.replace(/^node:/, "").split("/")[0]));
 
 const BANNED_CALLS = [
-  [/\bfetch\s*\(/, "network call (fetch)"],
-  [/\bXMLHttpRequest\b/, "network call (XMLHttpRequest)"],
-  [/\bWebSocket\b/, "network call (WebSocket)"],
-  [/\bEventSource\b/, "network call (EventSource)"],
-  [/\bsendBeacon\b/, "network call (sendBeacon)"],
-  [/\bsetInterval\s*\(/, "polling timer (setInterval)"],
-  [/\bdangerouslySetInnerHTML\b/, "raw HTML (dangerouslySetInnerHTML)"],
-  [/\.innerHTML\b/, "raw HTML (innerHTML)"],
-  [/\beval\s*\(/, "eval"],
-  [/\bnew\s+Function\s*\(/, "new Function"],
+  [/\bfetch\s*\(/, "network call (fetch)", WEB_OA_ADAPTER],
+  [/\bXMLHttpRequest\b/, "network call (XMLHttpRequest)", null],
+  [/\bWebSocket\b/, "network call (WebSocket)", null],
+  [/\bEventSource\b/, "network call (EventSource)", null],
+  [/\bsendBeacon\b/, "network call (sendBeacon)", null],
+  [/\bsetInterval\s*\(/, "polling timer (setInterval)", null],
+  [/\bdangerouslySetInnerHTML\b/, "raw HTML (dangerouslySetInnerHTML)", null],
+  [/\.innerHTML\b/, "raw HTML (innerHTML)", null],
+  [/\beval\s*\(/, "eval", null],
+  [/\bnew\s+Function\s*\(/, "new Function", null],
 ];
 
 /** @returns {string[]} violations for one file; `file` is a repo-relative path with `/`. */
@@ -39,7 +40,9 @@ export function lintSource(file, text) {
     if (/(^|\/)tauri-adapter(\.[a-z]+)?$/.test(spec) && file !== ENTRY) out.push(`${file}: tauri-adapter only allowed in ${ENTRY}`);
   }
   const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-  for (const [re, what] of BANNED_CALLS) if (re.test(code)) out.push(`${file}: ${what}`);
+  for (const [re, what, allowFile] of BANNED_CALLS) {
+    if (allowFile !== file && re.test(code)) out.push(`${file}: ${what}`);
+  }
   return out;
 }
 

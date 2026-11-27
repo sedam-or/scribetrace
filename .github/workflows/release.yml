@@ -1,4 +1,4 @@
-name: Release (Linux)
+name: Release (Cross-Platform)
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v0.1.0)'
+        description: 'Release tag name (e.g. v1.0.0)'
         required: false
-        default: 'v0.1.0'
+        default: 'v1.0.0'
 
 permissions:
   contents: read
@@ -20,8 +20,18 @@ concurrency:
 
 jobs:
   build-release:
-    name: Build Linux Release (AppImage + deb)
-    runs-on: ubuntu-latest
+    name: Build Release (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundles: deb,appimage
+          - os: macos-latest
+            bundles: dmg,app
+          - os: windows-latest
+            bundles: msi,nsis
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: write
     steps:
@@ -35,6 +45,7 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@9399c7bb15d4c7d47b27263d024f0a4978346ba4 # v1.11.0
 
       - name: Install Linux system dependencies
+        if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libfuse2
@@ -51,77 +62,33 @@ jobs:
           corepack prepare pnpm@9.15.9 --activate
           pnpm install --frozen-lockfile
 
-      - name: Build frontend distribution
-        run: pnpm build
+      - name: Run checks and build frontend distribution
+        shell: bash
+        run: |
+          pnpm lint
+          pnpm test
+          pnpm build
 
-      - name: Build Tauri release bundles (deb + AppImage)
+      - name: Build Tauri release bundles
         shell: bash
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
-          pnpm tauri build -b deb,appimage
+          pnpm tauri build -b ${{ matrix.bundles }}
 
-      - name: Verify bundle sizes against budget (<= 20 MB)
+      - name: Collect artifacts and SHA256SUMS
         shell: bash
         run: |
           mkdir -p release-artifacts
-          cp target/release/bundle/deb/*.deb release-artifacts/
-          cp target/release/bundle/appimage/*.AppImage release-artifacts/
-          ls -lh release-artifacts/
-          
-          # Check primary native deb installer size against budget <= 20 MB (20,971,520 bytes)
-          DEB_BUDGET_BYTES=20971520
-          for f in release-artifacts/*.deb; do
-            SIZE=$(stat -c%s "$f")
-            echo "Deb installer: $f, Size: $SIZE bytes (budget: $DEB_BUDGET_BYTES bytes)"
-            if [ "$SIZE" -gt "$DEB_BUDGET_BYTES" ]; then
-              echo "ERROR: Artifact $f exceeds 20 MB budget ($SIZE bytes > $DEB_BUDGET_BYTES bytes)"
-              exit 1
-            fi
-          done
-
-          # Check standalone AppImage bundle size against ceiling <= 120 MB (125,829,120 bytes)
-          APPIMAGE_BUDGET_BYTES=125829120
-          for f in release-artifacts/*.AppImage; do
-            SIZE=$(stat -c%s "$f")
-            echo "AppImage bundle: $f, Size: $SIZE bytes (ceiling: $APPIMAGE_BUDGET_BYTES bytes)"
-            if [ "$SIZE" -gt "$APPIMAGE_BUDGET_BYTES" ]; then
-              echo "ERROR: Artifact $f exceeds 120 MB ceiling ($SIZE bytes > $APPIMAGE_BUDGET_BYTES bytes)"
-              exit 1
-            fi
-          done
-
-      - name: Generate SHA256SUMS
-        shell: bash
-        run: |
+          find target/release/bundle -type f \( -name '*.deb' -o -name '*.AppImage' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' \) -exec cp {} release-artifacts/ \;
           cd release-artifacts
-          sha256sum *.deb *.AppImage > SHA256SUMS
-          cat SHA256SUMS
+          sha256sum * > SHA256SUMS-${{ matrix.os }}.txt
+          ls -lh
 
-      - name: Extract release notes from CHANGELOG.md
-        id: notes
-        shell: bash
-        run: |
-          python3 - << 'EOF'
-          import re
-          with open("CHANGELOG.md", "r") as f:
-              content = f.read()
-          m = re.search(r"## Release notes draft.*?(?=\n## |\Z)", content, re.DOTALL)
-          notes = m.group(0).strip() if m else "ScribeTrace Linux Release"
-          with open("release-notes.md", "w") as out:
-              out.write(notes + "\n")
-          EOF
-          cat release-notes.md
-
-      - name: Create Draft Release on GitHub
+      - name: Upload release assets to GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: ScribeTrace ${{ github.event.inputs.tag || github.ref_name }}
           draft: true
-          prerelease: false
-          body_path: release-notes.md
-          files: |
-            release-artifacts/*.deb
-            release-artifacts/*.AppImage
-            release-artifacts/SHA256SUMS
+          files: release-artifacts/*

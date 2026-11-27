@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ScribeTrace",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "org.scribetrace.app",
   "build": {
     "frontendDist": "../dist",

@@ -5,14 +5,19 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use scribetrace_core::adapters::{
-    FsDeviceStore, FsHistoryStore, SystemClock, UuidGenerator, ZoteroHttp,
+    export_to_obsidian, read_paper_note, save_paper_note, FsDeviceStore, FsHistoryStore,
+    ObsidianExportReport, SystemClock, UuidGenerator, ZoteroHttp,
 };
 use scribetrace_core::application::{
-    build_external_uri, effective_paper_metadata, is_allowed_external_uri, AppError, DeviceStore,
-    ExternalLinkError, ExternalTarget, HistoryStore, ImportMarks, ImportReport, PaperItem,
-    SourceError, SourceErrorCode, StoreError, ZoteroSource,
+    build_external_uri, diff_milestones, effective_paper_metadata, is_allowed_external_uri,
+    list_milestones as app_list_milestones, AppError, DeviceStore, ExternalLinkError,
+    ExternalTarget, ForgetPaper, HistoryStore, ImportMarks, ImportReport, PaperItem,
+    RenameMilestone, SourceError, SourceErrorCode, StoreError, ZoteroSource,
 };
-use scribetrace_core::domain::{DomainError, Event, EventBody, PaperId, PaperMetadataPayload};
+use scribetrace_core::domain::{
+    cut_of, marks_at_cut, DomainError, Event, EventBody, Milestone, MilestoneDiff, PaperId,
+    PaperMetadataPayload,
+};
 use serde::{Deserialize, Serialize};
 use tauri::Runtime;
 use tauri_plugin_opener::OpenerExt;
@@ -42,9 +47,10 @@ struct CachedPaperSource {
     metadata: PaperMetadataPayload,
 }
 
-/// The chosen project folder, app storage directory, Zotero port, picker and current paper cache.
+/// The chosen project folder, approved workspaces, app storage directory, Zotero port, picker and current paper cache.
 pub struct Session {
     workspace: Mutex<Option<PathBuf>>,
+    approved_workspaces: Mutex<Vec<PathBuf>>,
     app_storage_dir: Option<PathBuf>,
     zotero_port: u16,
     picker: Arc<dyn FolderPicker>,
@@ -74,6 +80,7 @@ impl Session {
     pub fn new(zotero_port: u16) -> Self {
         Self {
             workspace: Mutex::new(None),
+            approved_workspaces: Mutex::new(Vec::new()),
             app_storage_dir: None,
             zotero_port,
             picker: Arc::new(RfdFolderPicker),
@@ -85,6 +92,7 @@ impl Session {
     pub fn with_app_storage(zotero_port: u16, app_storage_dir: PathBuf) -> Self {
         Self {
             workspace: Mutex::new(None),
+            approved_workspaces: Mutex::new(Vec::new()),
             app_storage_dir: Some(app_storage_dir),
             zotero_port,
             picker: Arc::new(RfdFolderPicker),
@@ -96,6 +104,7 @@ impl Session {
     pub fn with_picker(zotero_port: u16, picker: Arc<dyn FolderPicker>) -> Self {
         Self {
             workspace: Mutex::new(None),
+            approved_workspaces: Mutex::new(Vec::new()),
             app_storage_dir: None,
             zotero_port,
             picker,
@@ -111,11 +120,63 @@ impl Session {
     ) -> Self {
         Self {
             workspace: Mutex::new(None),
+            approved_workspaces: Mutex::new(Vec::new()),
             app_storage_dir: Some(app_storage_dir),
             zotero_port,
             picker,
             paper_cache: Mutex::new(HashMap::new()),
         }
+    }
+
+    fn approve_and_set_workspace(&self, canonical: PathBuf) -> Result<WorkspaceInfo, CommandError> {
+        let info = WorkspaceInfo {
+            path: canonical.to_string_lossy().into_owned(),
+        };
+        let mut approved = self
+            .approved_workspaces
+            .lock()
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+        if !approved.contains(&canonical) {
+            approved.push(canonical.clone());
+        }
+        *self
+            .workspace
+            .lock()
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))? = Some(canonical);
+        Ok(info)
+    }
+
+    fn list_approved_workspaces(&self) -> Result<Vec<WorkspaceInfo>, CommandError> {
+        let approved = self
+            .approved_workspaces
+            .lock()
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+        Ok(approved
+            .iter()
+            .map(|p| WorkspaceInfo {
+                path: p.to_string_lossy().into_owned(),
+            })
+            .collect())
+    }
+
+    fn switch_to_approved_workspace(&self, path: &str) -> Result<WorkspaceInfo, CommandError> {
+        let canonical = std::fs::canonicalize(path)
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+        let approved = self
+            .approved_workspaces
+            .lock()
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+        if !approved.contains(&canonical) {
+            return Err(CommandError::new(SourceErrorCode::Internal));
+        }
+        let info = WorkspaceInfo {
+            path: canonical.to_string_lossy().into_owned(),
+        };
+        *self
+            .workspace
+            .lock()
+            .map_err(|_| CommandError::new(SourceErrorCode::Internal))? = Some(canonical);
+        Ok(info)
     }
 
     fn workspace(&self) -> Result<PathBuf, CommandError> {
@@ -287,14 +348,7 @@ pub async fn choose_folder(
     if !canonical.is_dir() {
         return Err(CommandError::new(SourceErrorCode::Internal));
     }
-    let info = WorkspaceInfo {
-        path: canonical.to_string_lossy().into_owned(),
-    };
-    *session
-        .workspace
-        .lock()
-        .map_err(|_| CommandError::new(SourceErrorCode::Internal))? = Some(canonical);
-    Ok(Some(info))
+    Ok(Some(session.approve_and_set_workspace(canonical)?))
 }
 
 /// Returns the currently active workspace info, if any.
@@ -309,6 +363,23 @@ pub fn get_workspace(
     Ok(lock.as_ref().map(|p| WorkspaceInfo {
         path: p.to_string_lossy().into_owned(),
     }))
+}
+
+/// Lists all workspaces previously approved via the native folder chooser in this session.
+#[tauri::command]
+pub fn list_workspaces(
+    session: tauri::State<'_, Session>,
+) -> Result<Vec<WorkspaceInfo>, CommandError> {
+    session.list_approved_workspaces()
+}
+
+/// Switches the active workspace to a path previously approved by `choose_folder` (SEC-18).
+#[tauri::command]
+pub fn switch_workspace(
+    session: tauri::State<'_, Session>,
+    path: String,
+) -> Result<WorkspaceInfo, CommandError> {
+    session.switch_to_approved_workspace(&path)
 }
 
 /// Lists available papers from the local Zotero library. Runs only when the user clicks.
@@ -504,6 +575,35 @@ mod external_link_tests {
             "opened"
         );
     }
+
+    #[test]
+    fn workspace_switching_requires_prior_approval() {
+        let session = Session::new(23119);
+        let dir_a = std::env::temp_dir().join(format!("st-ws-a-{}", std::process::id()));
+        let dir_b = std::env::temp_dir().join(format!("st-ws-b-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir_a);
+        let _ = std::fs::create_dir_all(&dir_b);
+        let canon_a = std::fs::canonicalize(&dir_a).unwrap();
+        let canon_b = std::fs::canonicalize(&dir_b).unwrap();
+
+        session.approve_and_set_workspace(canon_a.clone()).unwrap();
+        assert_eq!(session.list_approved_workspaces().unwrap().len(), 1);
+
+        // Unapproved directory must be rejected (SEC-18).
+        let unapproved = session.switch_to_approved_workspace(canon_b.to_str().unwrap());
+        assert!(unapproved.is_err());
+
+        // Approving dir_b allows switching back to dir_a.
+        session.approve_and_set_workspace(canon_b).unwrap();
+        assert_eq!(session.list_approved_workspaces().unwrap().len(), 2);
+        let switched = session
+            .switch_to_approved_workspace(canon_a.to_str().unwrap())
+            .unwrap();
+        assert_eq!(switched.path, canon_a.to_string_lossy());
+
+        let _ = std::fs::remove_dir_all(&dir_a);
+        let _ = std::fs::remove_dir_all(&dir_b);
+    }
 }
 
 /// Reads the history of one paper across all devices.
@@ -517,4 +617,139 @@ pub fn read_history(
     FsHistoryStore::new(workspace)
         .read(&paper)
         .map_err(CommandError::from)
+}
+
+/// Lists all visible milestones for one paper (R-12).
+#[tauri::command]
+pub fn list_milestones(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<Vec<Milestone>, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(workspace);
+    app_list_milestones(&store, &paper).map_err(CommandError::from)
+}
+
+/// Computes the diff between two milestones for one paper (R-12).
+#[tauri::command]
+pub fn milestone_diff(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    from_id: String,
+    to_id: String,
+) -> Result<MilestoneDiff, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(workspace);
+    diff_milestones(&store, &paper, &from_id, &to_id).map_err(CommandError::from)
+}
+
+/// Renames an existing milestone by appending a `milestone_rename` event (R-11).
+#[tauri::command]
+pub fn rename_milestone(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    milestone_id: String,
+    label: Option<String>,
+) -> Result<bool, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let app_dir = session
+        .app_storage_dir
+        .clone()
+        .unwrap_or_else(FsDeviceStore::default_app_dir);
+    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(workspace);
+    let current_id = dev_store
+        .get_or_create_device_id()
+        .map_err(CommandError::from)?;
+    let scan = store
+        .inspect_device_file(&paper, &current_id)
+        .map_err(CommandError::from)?;
+    let device = dev_store
+        .ensure_safe_device(&paper, scan.last_event.as_ref())
+        .map_err(CommandError::from)?;
+    RenameMilestone::new(&store, &SystemClock, &UuidGenerator, device)
+        .run(&paper, &milestone_id, label)
+        .map_err(CommandError::from)
+}
+
+/// Erases a paper's local history files and writes a purge event across devices (R-16).
+#[tauri::command]
+pub fn forget_paper(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<usize, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let app_dir = session
+        .app_storage_dir
+        .clone()
+        .unwrap_or_else(FsDeviceStore::default_app_dir);
+    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(workspace);
+    let current_id = dev_store
+        .get_or_create_device_id()
+        .map_err(CommandError::from)?;
+    let scan = store
+        .inspect_device_file(&paper, &current_id)
+        .map_err(CommandError::from)?;
+    let device = dev_store
+        .ensure_safe_device(&paper, scan.last_event.as_ref())
+        .map_err(CommandError::from)?;
+    ForgetPaper::new(&store, &SystemClock, &UuidGenerator, device)
+        .run(&paper)
+        .map_err(CommandError::from)
+}
+
+/// Reads the plain Markdown note for `paper_id` in the active workspace (R-14).
+#[tauri::command]
+pub fn read_note(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<String, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    read_paper_note(&workspace, &paper).map_err(CommandError::from)
+}
+
+/// Saves the plain Markdown note for `paper_id` in the active workspace (R-14).
+#[tauri::command]
+pub fn save_note(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    content: String,
+) -> Result<(), CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    save_paper_note(&workspace, &paper, &content).map_err(CommandError::from)
+}
+
+/// Opens a native folder dialog for the Obsidian vault and writes a one-way export into
+/// `<chosen>/ScribeTrace/<paper>.md` (R-17, SEC-18).
+#[tauri::command]
+pub async fn export_obsidian(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    title: String,
+) -> Result<Option<ObsidianExportReport>, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let picked = match session.picker.pick_folder().await {
+        Some(p) => p,
+        None => return Ok(None),
+    };
+    let canonical =
+        std::fs::canonicalize(&picked).map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+    if !canonical.is_dir() {
+        return Err(CommandError::new(SourceErrorCode::Internal));
+    }
+    let visible = FsHistoryStore::new(&workspace)
+        .read(&paper)
+        .map_err(CommandError::from)?;
+    let marks = marks_at_cut(&visible, &cut_of(&visible));
+    let report = export_to_obsidian(&workspace, &canonical, &paper, &title, &marks)
+        .map_err(CommandError::from)?;
+    Ok(Some(report))
 }

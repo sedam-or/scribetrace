@@ -6,11 +6,11 @@
 # Spikes are throw-away experiments with their own lockfiles and are not members.
 [workspace]
 resolver = "2"
-members = ["src-core", "src-tauri", "src-cli", "test-support/zotero-standin"]
+members = ["src-core", "src-tauri", "src-cli", "src-wasm", "test-support/zotero-standin"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "Apache-2.0"
 authors = ["sedam-or and ScribeTrace Contributors"]

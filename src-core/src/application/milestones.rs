@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use super::ports::{AppError, Clock, HistoryStore, IdGenerator};
 use crate::domain::{
-    milestones, DeviceId, DomainError, Event, EventBody, Milestone, MilestoneRenamePayload,
-    PaperId, FORMAT_VERSION, MAX_LABEL_CHARS,
+    compute_milestone_diff, milestones, DeviceId, DomainError, Event, EventBody, Milestone,
+    MilestoneDiff, MilestoneRenamePayload, PaperId, PurgePayload, FORMAT_VERSION, MAX_LABEL_CHARS,
 };
 
 /// Use case: give or change a milestone's name by adding a `milestone_rename` line (R-11).
@@ -75,4 +77,71 @@ pub fn list_milestones<S: HistoryStore>(
     paper: &PaperId,
 ) -> Result<Vec<Milestone>, AppError> {
     Ok(milestones(&store.read(paper)?))
+}
+
+/// Computes the diff between two milestones for `paper` (R-12).
+pub fn diff_milestones<S: HistoryStore>(
+    store: &S,
+    paper: &PaperId,
+    from_id: &str,
+    to_id: &str,
+) -> Result<MilestoneDiff, AppError> {
+    let visible = store.read(paper)?;
+    compute_milestone_diff(&visible, from_id, to_id)
+        .ok_or_else(|| AppError::MilestoneMissing(format!("{from_id}..{to_id}")))
+}
+
+/// Use case: erase a paper's history on this machine and append a purge marker hiding prior
+/// events across devices (R-16, ADR 0007).
+#[derive(Debug)]
+pub struct ForgetPaper<'a, S, C, I> {
+    store: &'a S,
+    clock: &'a C,
+    ids: &'a I,
+    device: DeviceId,
+}
+
+impl<'a, S, C, I> ForgetPaper<'a, S, C, I>
+where
+    S: HistoryStore,
+    C: Clock,
+    I: IdGenerator,
+{
+    /// Wires the use case to its ports.
+    pub fn new(store: &'a S, clock: &'a C, ids: &'a I, device: DeviceId) -> Self {
+        Self {
+            store,
+            clock,
+            ids,
+            device,
+        }
+    }
+
+    /// Computes purge coverage from visible events, deletes local device files, and records a
+    /// `purge` event so other synced devices hide prior events.
+    pub fn run(&self, paper: &PaperId) -> Result<usize, AppError> {
+        let visible = self.store.read(paper)?;
+        let mut covers: HashMap<DeviceId, u64> = HashMap::new();
+        for ev in &visible {
+            let entry = covers.entry(ev.device.clone()).or_insert(0);
+            if ev.seq > *entry {
+                *entry = ev.seq;
+            }
+        }
+        let deleted = self.store.delete_paper_files(paper)?;
+        if !covers.is_empty() {
+            let seq = self.store.next_seq(paper, &self.device)?;
+            let purge_event = Event {
+                v: FORMAT_VERSION,
+                id: self.ids.next_id(),
+                device: self.device.clone(),
+                seq,
+                ts: self.clock.now(),
+                author: "Me".to_owned(),
+                body: EventBody::Purge(PurgePayload { covers }),
+            };
+            self.store.append(paper, &purge_event)?;
+        }
+        Ok(deleted)
+    }
 }

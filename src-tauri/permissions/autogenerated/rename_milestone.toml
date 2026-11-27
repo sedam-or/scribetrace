@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-rename-milestone"
+description = "Enables the rename_milestone command without any pre-configured scope."
+commands.allow = ["rename_milestone"]
+
+[[permission]]
+identifier = "deny-rename-milestone"
+description = "Denies the rename_milestone command without any pre-configured scope."
+commands.deny = ["rename_milestone"]

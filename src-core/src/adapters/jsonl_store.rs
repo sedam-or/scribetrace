@@ -306,6 +306,25 @@ impl HistoryStore for FsHistoryStore {
         self.append_with_writer(paper, event, &mut file)
     }
 
+    fn delete_paper_files(&self, paper: &PaperId) -> Result<usize, StoreError> {
+        let dir = self.paper_dir(paper);
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e.into()),
+        };
+        let mut deleted = 0usize;
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+                fs::remove_file(&path)?;
+                deleted += 1;
+            }
+        }
+        Ok(deleted)
+    }
+
     fn read(&self, paper: &PaperId) -> Result<Vec<Event>, StoreError> {
         self.read_report(paper).map(|r| r.visible_events)
     }

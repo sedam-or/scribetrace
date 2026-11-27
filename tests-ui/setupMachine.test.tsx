@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { App } from "../src/App.tsx";
 import { SetupView } from "../src/components/SetupView.tsx";
-import { createMockRpc, FIXTURE_PAPERS } from "../src/rpc/mock.ts";
+import { createMockRpc, createSampleRpc, FIXTURE_PAPERS } from "../src/rpc/mock.ts";
 import type { PaperItem, ZoteroErrorCode } from "../src/rpc/types.ts";
 import {
   formatZoteroError,
@@ -247,4 +247,62 @@ test("App empty library renders papers.empty copy", () => {
   assert.match(html, /No papers imported yet/);
   assert.match(html, /Pick a paper from your Zotero library and import its marks\./);
   assert.match(html, /Show my Zotero papers/);
+});
+
+test("SetupView renders Try with Sample Project action when provided (R-36)", () => {
+  const html = renderToStaticMarkup(
+    <SetupView
+      state={{ kind: "unconfigured" }}
+      onChooseFolder={() => {}}
+      onConnect={() => {}}
+      onTrySample={() => {}}
+    />,
+  );
+
+  assert.match(html, /data-testid="try-sample-btn"/);
+  assert.match(html, /Try with Sample Project/);
+});
+
+test("App renders Workspace Switcher and paper search input when connected", () => {
+  const rpc = createMockRpc([], {
+    initialWorkspace: "/home/research/thesis-ch2",
+    papers: FIXTURE_PAPERS,
+  });
+
+  const html = renderToStaticMarkup(
+    <App
+      rpc={rpc}
+      initialSetupState={{
+        kind: "connected",
+        workspacePath: "/home/research/thesis-ch2",
+        papers: FIXTURE_PAPERS,
+      }}
+    />,
+  );
+
+  assert.match(html, /data-testid="workspace-select"/);
+  assert.match(html, /thesis-ch2/);
+  assert.match(html, /data-testid="add-workspace-btn"/);
+  assert.match(html, /data-testid="paper-search-input"/);
+});
+
+test("createMockRpc tracks approved workspaces and createSampleRpc exposes sample data", async () => {
+  const rpc = createMockRpc([], { initialWorkspace: "/ws/alpha", chosenFolder: "/ws/beta" });
+  const initialList = await rpc.listWorkspaces?.();
+  assert.equal(initialList?.length, 1);
+
+  await rpc.chooseFolder();
+  const updatedList = await rpc.listWorkspaces?.();
+  assert.equal(updatedList?.length, 2);
+
+  const switched = await rpc.switchWorkspace?.("/ws/alpha");
+  assert.equal(switched?.path, "/ws/alpha");
+
+  await assert.rejects(() => rpc.switchWorkspace!("/ws/unapproved"));
+
+  const sampleRpc = createSampleRpc();
+  const samplePapers = await sampleRpc.connectZotero();
+  assert.equal(samplePapers.length, 3);
+  const milestones = await sampleRpc.list_milestones?.(samplePapers[0]!.id);
+  assert.ok((milestones?.length ?? 0) > 0);
 });

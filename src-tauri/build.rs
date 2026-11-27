@@ -3,9 +3,18 @@ fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "choose_folder",
         "get_workspace",
+        "list_workspaces",
+        "switch_workspace",
         "list_zotero_papers",
         "import_marks",
         "read_history",
+        "list_milestones",
+        "milestone_diff",
+        "rename_milestone",
+        "forget_paper",
+        "read_note",
+        "save_note",
+        "export_obsidian",
         "open_external",
     ]);
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

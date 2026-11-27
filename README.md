@@ -1,8 +1,8 @@
 # ScribeTrace
 
-**ScribeTrace remembers how your reading of a paper changed.** It is a small desktop companion to Zotero and Obsidian that keeps the history of your marks and notes in open files you own.
+**ScribeTrace remembers how your reading of a paper changed.** It works beside Zotero and Obsidian—and in your browser—keeping the history of your marks and notes in open `.scribetrace/` files you own.
 
-> **Status: pre-alpha, design phase. Nothing to install yet.** This repository holds the plan, not a working app. Everything below describes what we intend to build; none of it exists yet.
+> **Status: Active pre-1.0 development (core, CLI, and Zotero local import implemented; Web Sandbox & v1.0 UX in planning).** See [`CHANGELOG.md`](CHANGELOG.md) for implemented slices and [`docs/PRODUCT-IMPROVEMENT-PLAN.md`](docs/PRODUCT-IMPROVEMENT-PLAN.md) + [`docs/BUSINESS.md`](docs/BUSINESS.md) for the v2.0 Dual-Track roadmap.
 
 ## Why
 

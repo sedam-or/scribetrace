@@ -12,6 +12,7 @@ export interface SetupViewProps {
   onChooseFolder: () => void;
   onConnect: () => void;
   onBackToSetup?: () => void;
+  onTrySample?: () => void;
 }
 
 export function SetupView({
@@ -19,6 +20,7 @@ export function SetupView({
   onChooseFolder,
   onConnect,
   onBackToSetup,
+  onTrySample,
 }: SetupViewProps) {
   const isConnecting = state.kind === "connecting";
   const hasFolder = state.kind !== "unconfigured";
@@ -39,6 +41,20 @@ export function SetupView({
       <div className="st-setup-hero">
         <h1 className="st-setup-title">{t("setup.title")}</h1>
         <p className="st-setup-intro">{t("setup.intro")}</p>
+        {onTrySample && (
+          <div className="st-setup-sample">
+            <span className="st-setup-sample-hint">{t("setup.sample.hint")}</span>
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={onTrySample}
+              disabled={isConnecting}
+              data-testid="try-sample-btn"
+            >
+              {t("setup.sample.label")}
+            </Button>
+          </div>
+        )}
       </div>
 
       {errorInfo && (
