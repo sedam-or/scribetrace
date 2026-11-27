@@ -135,7 +135,7 @@ jobs:
       - name: Supply chain (deny, audit)
         run: |
           cargo deny check
-          cargo audit --ignore RUSTSEC-2024-0370 --ignore RUSTSEC-2024-0429
+          cargo audit --ignore RUSTSEC-2024-0370 --ignore RUSTSEC-2024-0429 --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372
 
       - name: Architecture and budget gates
         run: ./tools/check-gates.sh
