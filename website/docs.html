@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Documentation — ScribeTrace</title>
+  <meta name="description" content="Quickstart guide, open .scribetrace/ JSONL format specification, CLI reference, and security guarantees for ScribeTrace v1.0.0." />
+  <link rel="canonical" href="https://sedam-or.github.io/scribetrace/docs.html" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d4ed8'/%3E%3Cpath d='M16 20h32M16 32h22M16 44h14' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='40' r='7' fill='none' stroke='%23fff' stroke-width='5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a href="#docs-main" class="skip-link">Skip to documentation</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="./" class="brand">
+        <span class="brand-mark" aria-hidden="true">ST</span>
+        <span class="brand-name">ScribeTrace</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="./" data-i18n="docs.nav.home">Home</a>
+        <a href="./docs.html" aria-current="page" data-i18n="nav.docs">Documentation</a>
+        <a href="./#download" data-i18n="nav.download">Download</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" id="lang-toggle" class="btn btn-ghost btn-sm">ID / EN</button>
+        <button type="button" id="theme-toggle" class="btn btn-ghost btn-sm" data-i18n="theme.light">Theme: Light</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container docs-layout">
+    <aside class="docs-sidebar" aria-label="Documentation sections">
+      <h2 class="docs-side-title" data-i18n="docs.side.title">Contents</h2>
+      <ul class="docs-nav-list">
+        <li><a href="#quickstart" data-i18n="docs.side.quickstart">Quickstart (3 Steps)</a></li>
+        <li><a href="#workspaces" data-i18n="docs.side.workspaces">Workspaces &amp; Forget</a></li>
+        <li><a href="#obsidian" data-i18n="docs.side.obsidian">Obsidian &amp; Quote Presets</a></li>
+        <li><a href="#format" data-i18n="docs.side.format">Open Format (.scribetrace/)</a></li>
+        <li><a href="#cli" data-i18n="docs.side.cli">CLI Reference</a></li>
+        <li><a href="#security" data-i18n="docs.side.security">Privacy &amp; Security</a></li>
+        <li><a href="#references" data-i18n="docs.side.refs">Full Technical Docs</a></li>
+      </ul>
+    </aside>
+
+    <main id="docs-main" class="docs-content">
+      <h1 data-i18n="docs.page.title">ScribeTrace Documentation</h1>
+      <p class="section-lead" data-i18n="docs.page.lead">
+        Everything needed to install ScribeTrace Desktop v1.0.0, organize workspaces, compare milestones, and inspect your open .scribetrace/ files.
+      </p>
+
+      <section id="quickstart" class="docs-section">
+        <h2 data-i18n="docs.qs.title">1. Quickstart: Ready in 3 Steps</h2>
+        <ol class="docs-steps">
+          <li>
+            <strong data-i18n="docs.qs.s1.title">Enable Zotero 7 Local API:</strong>
+            <span data-i18n="docs.qs.s1.body">Open Zotero -> Settings -> Advanced and tick "Allow other applications on this computer to communicate with Zotero". Keep Zotero running when importing.</span>
+          </li>
+          <li>
+            <strong data-i18n="docs.qs.s2.title">Choose a Project Folder (Workspace):</strong>
+            <span data-i18n="docs.qs.s2.body">Pick an empty or project folder in ScribeTrace, or click "Try with Sample Project" on the setup screen to explore milestones immediately.</span>
+          </li>
+          <li>
+            <strong data-i18n="docs.qs.s3.title">Connect, Import &amp; Compare:</strong>
+            <span data-i18n="docs.qs.s3.body">Press Connect to list your Zotero papers, click Import marks to record your first milestone, and return later to view added, edited, and removed marks.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section id="workspaces" class="docs-section">
+        <h2 data-i18n="docs.ws.title">2. Multi-Workspace &amp; Forget Control</h2>
+        <p data-i18n="docs.ws.p1">
+          Researchers rarely work on a single topic at once. ScribeTrace isolates every workspace into its own .scribetrace/ folder so thesis chapters, reading groups, and confidential peer reviews never mix. Use "+ Workspace" in the header to add folders and switch cleanly between them.
+        </p>
+        <p data-i18n="docs.ws.p2">
+          For confidential or NDA manuscripts, click "Forget this paper's history" on a paper page. ScribeTrace deletes local device log files for that paper and appends a purge event that hides earlier events across synced machines (while reminding you if third-party sync or Git copies may still exist).
+        </p>
+      </section>
+
+      <section id="obsidian" class="docs-section">
+        <h2 data-i18n="docs.obs.title">3. Quote Presets &amp; One-Way Obsidian Export</h2>
+        <p data-i18n="docs.obs.p1">
+          Copy quotes with citations directly in three formats: Obsidian Callout, Pandoc ([@key, p. X]), or Plain citation. Inside any milestone diff view, click "Copy diff summary" to paste a structured Markdown overview into your notes.
+        </p>
+        <p data-i18n="docs.obs.p2">
+          When exporting to Obsidian, ScribeTrace writes only inside a ScribeTrace/ subfolder of the vault folder you select via the native OS picker. Files include a managed marker and are never overwritten if you edit them manually in Obsidian.
+        </p>
+      </section>
+
+      <section id="format" class="docs-section">
+        <h2 data-i18n="docs.fmt.title">4. Open Storage Format (.scribetrace/)</h2>
+        <p data-i18n="docs.fmt.p1">
+          Your history belongs to you in plain files on disk (format v1, unstable v0 spec):
+        </p>
+        <pre><code>&lt;workspace&gt;/
+└── .scribetrace/
+    ├── papers/
+    │   └── z_6WG6QNHB/
+    │       ├── &lt;device-uuid-a&gt;.jsonl
+    │       └── &lt;device-uuid-b&gt;.jsonl
+    └── notes/
+        └── z_6WG6QNHB.md</code></pre>
+        <p data-i18n="docs.fmt.p2">
+          Each device appends only to its own JSONL file, eliminating sync conflicts across Syncthing, Dropbox, or Git. Reading computes an order-independent union of events across device files.
+        </p>
+      </section>
+
+      <section id="cli" class="docs-section">
+        <h2 data-i18n="docs.cli.title">5. CLI Reference (scribetrace-cli)</h2>
+        <p data-i18n="docs.cli.p1">
+          The read-only CLI shares the exact same Rust core library as the desktop application:
+        </p>
+        <pre><code># Verify all JSONL files and report any damaged lines
+scribetrace-cli check ./my-workspace
+
+# Export sanitized Markdown for one paper to stdout
+scribetrace-cli export ./my-workspace --paper z_6WG6QNHB &gt; summary.md</code></pre>
+      </section>
+
+      <section id="security" class="docs-section">
+        <h2 data-i18n="docs.sec.title">6. Privacy &amp; Security Guarantees</h2>
+        <ul class="docs-bullets">
+          <li data-i18n="docs.sec.b1">Zero accounts, zero telemetry, zero background processes, and zero outbound network calls beyond local Zotero (127.0.0.1:23119).</li>
+          <li data-i18n="docs.sec.b2">Zotero library access is strictly GET-only with a 5 s timeout, 15 MB body cap, redirect refusal, and Zotero-API-Version: 3 header verification.</li>
+          <li data-i18n="docs.sec.b3">The UI never supplies raw filesystem paths (SEC-18); all folder selections and switches go through OS-dialog-approved paths in the Tauri backend.</li>
+          <li data-i18n="docs.sec.b4">All imported mark text and Markdown notes are rendered as inert text (protecting against HTML/script/BiDi injection).</li>
+        </ul>
+      </section>
+
+      <section id="references" class="docs-section">
+        <h2 data-i18n="docs.ref.title">7. Repository Specifications &amp; Architecture</h2>
+        <div class="docs-list">
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/ARCHITECTURE.md" rel="noopener noreferrer">Architecture Overview</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/spec/FORMAT.md" rel="noopener noreferrer">JSONL Format Spec</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/SECURITY-REQUIREMENTS.md" rel="noopener noreferrer">Security Requirements</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/THREAT-MODEL.md" rel="noopener noreferrer">Threat Model</a>
+          <a href="https://github.com/sedam-or/scribetrace/blob/main/docs/WEB-ARCHITECTURE.md" rel="noopener noreferrer">Planned Web &amp; DB Architecture</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>ScribeTrace · Apache-2.0 License</span>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="./" data-i18n="docs.nav.home">Home</a>
+        <a href="https://github.com/sedam-or/scribetrace/releases" rel="noopener noreferrer">Releases</a>
+        <a href="./.well-known/security.txt">security.txt</a>
+        <a href="https://github.com/sedam-or/scribetrace" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="./main.js"></script>
+</body>
+</html>

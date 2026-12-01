@@ -1,8 +1,8 @@
 # ScribeTrace
 
-**ScribeTrace remembers how your reading of a paper changed.** It works beside Zotero and Obsidian—and in your browser—keeping the history of your marks and notes in open `.scribetrace/` files you own.
+**ScribeTrace remembers how your reading of a paper changed.** It works beside Zotero and Obsidian, keeping the history of your marks and notes in open `.scribetrace/` files you own.
 
-> **Status: Active pre-1.0 development (core, CLI, and Zotero local import implemented; Web Sandbox & v1.0 UX in planning).** See [`CHANGELOG.md`](CHANGELOG.md) for implemented slices and [`docs/PRODUCT-IMPROVEMENT-PLAN.md`](docs/PRODUCT-IMPROVEMENT-PLAN.md) + [`docs/BUSINESS.md`](docs/BUSINESS.md) for the v2.0 Dual-Track roadmap.
+> **Website & Docs:** https://sedam-or.github.io/scribetrace/ · **Desktop v1.0.0** available via [Releases](https://github.com/sedam-or/scribetrace/releases). See [`CHANGELOG.md`](CHANGELOG.md) for v1.0.0 details and [`docs/WEB-ARCHITECTURE.md`](docs/WEB-ARCHITECTURE.md) for the planned Web & Cloud edition.
 
 ## Why
 
