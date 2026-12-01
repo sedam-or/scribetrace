@@ -50,6 +50,7 @@ export interface PaperStudioViewProps {
   onOpenExternalPdf?: (url: string) => Promise<void> | void;
   onOpenZoteroLink?: (paperId: string, kind: PaperLinkKind) => Promise<void>;
   onImportZoteroMarks?: (paperId: string) => void;
+  onMilestoneSaved?: () => void;
   onBack?: () => void;
   backLabel?: string;
 }
@@ -66,6 +67,7 @@ export function PaperStudioView({
   onOpenExternalPdf,
   onOpenZoteroLink,
   onImportZoteroMarks,
+  onMilestoneSaved,
   onBack,
   backLabel,
 }: PaperStudioViewProps) {
@@ -248,6 +250,7 @@ export function PaperStudioView({
       setMilestoneLabel("");
       setMilestoneKey((k) => k + 1);
       setNotice(t("studio.milestone.saved"));
+      onMilestoneSaved?.();
     } catch (e) {
       const detail = e instanceof Error ? e.message : String(e);
       setNotice(t("error.generic", { detail }));

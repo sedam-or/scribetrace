@@ -62,3 +62,10 @@
 | **NFR-06** | **Architecture & Dependency Budget** | Preserve clean inward dependencies (`src-core` pure domain/app with zero Tauri/TLS/PDF/notify crates), absent `pdfjs-dist`, bounded direct dependencies, and core test coverage. | **≤ 15 Rust crates, ≤ 6 JS pkgs, ≥ 80% core line cov** | `./tools/check-gates.sh`, `cargo llvm-cov` |
 | **NFR-07** | **Crash Safety & Open Format Compatibility** | `spec/FORMAT.md` v1 line envelope and CLI tools (`scribetrace-cli check` / `export`) SHALL remain 100% compatible with existing files and skip corrupt lines without rewriting existing JSONL lines. | **100%** `spec_vectors` + crash-append tests green | `cargo test -p scribetrace-core` |
 | **NFR-08** | **Copy & Brand Discipline** | User-facing strings SHALL stay plain, honest, calm, without exclamation marks or disallowed marketing claims (`verifiable history`), verified cleanly by `strings.test.ts`. | **0** disallowed terms; 100% `en.json` key coverage | `pnpm test` (`strings.test.ts`) |
+
+
+---
+
+## Web Edition & Zero-PII Middleware Addendum (`v0.2.1`)
+- **FR-17 (Zero-Login Web Edition Persistence):** Hosted static builds (such as GitHub Pages at `/scribetrace/app/`) persist paper state, highlights, ink strokes, Markdown notes, and milestones in `window.localStorage` (`WEB_STORAGE_KEY`), and cache dropped local PDF binaries in browser `IndexedDB` (`scribetrace-web-pdf-cache`), enabling instant reload recovery without user accounts.
+- **NFR-09 (Desktop vs Web Privacy Boundary):** Native Desktop binaries (`__TAURI_INTERNALS__`) keep strict `NFR-04` zero-telemetry behavior (`127.0.0.1:23119` Zotero loopback only). Any engagement metrics on the hosted Web Edition are opt-in via external Worker middleware (`tools/oa-proxy/worker.mjs` `POST /events`), strictly schema-allowlisted (`{ event, surface }` only), cookie-free (`credentials: "omit"`), and reject any PII, paper IDs, DOIs, or text fields with HTTP `400`.

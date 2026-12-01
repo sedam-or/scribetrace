@@ -2919,7 +2919,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scribetrace-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "scribetrace-core",
  "tempfile",
@@ -2927,7 +2927,7 @@ dependencies = [
 
 [[package]]
 name = "scribetrace-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "serde",
@@ -2941,7 +2941,7 @@ dependencies = [
 
 [[package]]
 name = "scribetrace-shell"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rfd",
  "scribetrace-core",
@@ -2956,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "scribetrace-wasm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "scribetrace-core",
  "serde_json",
@@ -4926,7 +4926,7 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zotero-standin"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
 ]

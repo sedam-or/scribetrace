@@ -4,6 +4,12 @@ import { SAMPLE_STUDIO_PAPERS } from "../rpc/mock.ts";
 import type { Rpc } from "../rpc/rpc.ts";
 import type { StudioPaperState } from "../rpc/types.ts";
 import { normalizePaperId, resolvePaperLink, type PaperLinkResolution } from "../rpc/web-oa-adapter.ts";
+import {
+  loadWebPdfBlob,
+  saveWebPdfBlob,
+  type WebLocalStorageRpc,
+} from "../rpc/web-storage.ts";
+import type { EngagementEventName } from "../rpc/web-telemetry.ts";
 import { t } from "../strings.ts";
 import { buildStudioJsonlExport } from "../utils/studioAnnotations.ts";
 import { Button } from "./Button.tsx";
@@ -13,7 +19,10 @@ import { PaperStudioView } from "./PaperStudioView.tsx";
 export interface WebSandboxViewProps {
   rpc?: Rpc;
   hasWorkspace?: boolean;
+  webStorageMode?: boolean;
+  engagementEnabled?: boolean;
   onRequestWorkspace?: () => Promise<boolean>;
+  onTrackEvent?: (event: EngagementEventName) => void;
   oaProxyUrl?: string;
   initialLink?: string | null;
   initialStudioPaper?: StudioPaperState | null;
@@ -24,10 +33,18 @@ export interface WebSandboxViewProps {
 
 const DEFAULT_STUDIO_PAPER: StudioPaperState = SAMPLE_STUDIO_PAPERS.z_6WG6QNHB!;
 
+function upsertPaperInList(list: StudioPaperState[], item: StudioPaperState): StudioPaperState[] {
+  const rest = list.filter((entry) => entry.paperId !== item.paperId);
+  return [item, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
 export function WebSandboxView({
   rpc,
   hasWorkspace = false,
+  webStorageMode = false,
+  engagementEnabled = false,
   onRequestWorkspace,
+  onTrackEvent,
   oaProxyUrl,
   initialLink,
   initialStudioPaper,
@@ -39,7 +56,9 @@ export function WebSandboxView({
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closedNotice, setClosedNotice] = useState<string | null>(null);
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [quotaWarning, setQuotaWarning] = useState(false);
+  const [localPdfEntry, setLocalPdfEntry] = useState<{ paperId: string; url: string } | null>(null);
+  const [savedPapers, setSavedPapers] = useState<StudioPaperState[]>([]);
   const [studioPaper, setStudioPaper] = useState<StudioPaperState>(
     initialStudioPaper ?? DEFAULT_STUDIO_PAPER,
   );
@@ -51,21 +70,80 @@ export function WebSandboxView({
   }, [initialStudioPaper]);
 
   useEffect(() => {
+    if (!webStorageMode) return;
+    onTrackEvent?.("web_session_start");
+  }, [webStorageMode, onTrackEvent]);
+
+  useEffect(() => {
     return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (localPdfEntry?.url) URL.revokeObjectURL(localPdfEntry.url);
     };
-  }, [objectUrl]);
+  }, [localPdfEntry]);
+
+  // Hydrate Browser Library list + resume the user's most recent active paper after reload.
+  useEffect(() => {
+    if (!rpc?.listStudioPapers) return;
+    let cancelled = false;
+    void rpc.listStudioPapers().then((papers) => {
+      if (cancelled) return;
+      setSavedPapers(papers);
+      if (webStorageMode && !initialLink && !initialLocalFile && !initialStudioPaper && papers.length > 0) {
+        const activeId = (rpc as Partial<WebLocalStorageRpc>).getActivePaperId?.();
+        const preferred = (activeId && papers.find((p) => p.paperId === activeId)) || papers[0];
+        if (preferred) {
+          setStudioPaper(preferred);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rpc, webStorageMode, initialLink, initialLocalFile, initialStudioPaper]);
+
+  // Restore cached local PDF binaries from IndexedDB when switching papers or refreshing.
+  useEffect(() => {
+    if (!webStorageMode || studioPaper.pdfUrl || studioPaper.sourceLabel !== "Local PDF") {
+      return;
+    }
+    if (localPdfEntry?.paperId === studioPaper.paperId) return;
+    let cancelled = false;
+    void loadWebPdfBlob(studioPaper.paperId).then((blob) => {
+      if (cancelled || !blob) return;
+      const url = URL.createObjectURL(blob);
+      setLocalPdfEntry({ paperId: studioPaper.paperId, url });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [webStorageMode, studioPaper.paperId, studioPaper.pdfUrl, studioPaper.sourceLabel, localPdfEntry?.paperId]);
 
   const handlePaperUpdate = useCallback(
     (next: StudioPaperState) => {
-      setStudioPaper(next);
+      setStudioPaper((prev) => {
+        if (next.paperId === prev.paperId) {
+          if (next.highlights.length > prev.highlights.length) {
+            onTrackEvent?.("highlight_saved");
+          }
+          if (next.strokes.length > prev.strokes.length) {
+            onTrackEvent?.("ink_saved");
+          }
+        }
+        return next;
+      });
+      setSavedPapers((prev) => upsertPaperInList(prev, next));
       if (rpc?.saveStudioPaper) {
-        void rpc.saveStudioPaper(next).catch(() => {
-          // Non-fatal in unsaved sandbox sessions without an open workspace.
-        });
+        void rpc
+          .saveStudioPaper(next)
+          .then(() => {
+            const over = (rpc as Partial<WebLocalStorageRpc>).isQuotaExceeded?.() ?? false;
+            setQuotaWarning(over);
+          })
+          .catch(() => {
+            // Non-fatal in unsaved sandbox sessions without an open workspace.
+          });
       }
     },
-    [rpc],
+    [rpc, onTrackEvent],
   );
 
   const openLinkValue = useCallback(
@@ -95,6 +173,7 @@ export function WebSandboxView({
         if (result.kind === "closed_access") {
           setClosedNotice(result.abstractText);
         }
+        onTrackEvent?.("paper_opened");
         handlePaperUpdate(nextState);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -102,7 +181,7 @@ export function WebSandboxView({
         setResolving(false);
       }
     },
-    [oaProxyUrl, rpc, handlePaperUpdate],
+    [oaProxyUrl, rpc, handlePaperUpdate, onTrackEvent],
   );
 
   const loadLocalPdfFile = useCallback(
@@ -110,9 +189,11 @@ export function WebSandboxView({
       setError(null);
       setClosedNotice(null);
       const paperId = normalizePaperId(`pdf_${file.name}_${file.size}`);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
       const blobUrl = URL.createObjectURL(file);
-      setObjectUrl(blobUrl);
+      setLocalPdfEntry({ paperId, url: blobUrl });
+      if (webStorageMode) {
+        void saveWebPdfBlob(paperId, file);
+      }
 
       const existing = rpc?.loadStudioPaper ? await rpc.loadStudioPaper(paperId).catch(() => null) : null;
       const nextState: StudioPaperState = existing ?? {
@@ -130,9 +211,10 @@ export function WebSandboxView({
         strokes: [],
         updatedAt: new Date().toISOString(),
       };
+      onTrackEvent?.("pdf_dropped");
       handlePaperUpdate(nextState);
     },
-    [objectUrl, rpc, handlePaperUpdate],
+    [rpc, handlePaperUpdate, webStorageMode, onTrackEvent],
   );
 
   useEffect(() => {
@@ -151,6 +233,29 @@ export function WebSandboxView({
     if (file) void loadLocalPdfFile(file);
   };
 
+  const handleSelectSavedPaper = async (paperId: string) => {
+    setError(null);
+    setClosedNotice(null);
+    const loaded = (rpc?.loadStudioPaper ? await rpc.loadStudioPaper(paperId).catch(() => null) : null)
+      ?? savedPapers.find((item) => item.paperId === paperId);
+    if (!loaded) return;
+    (rpc as Partial<WebLocalStorageRpc>)?.setActivePaperId?.(paperId);
+    setStudioPaper(loaded);
+  };
+
+  const handleRemoveSavedPaper = async (paperId: string) => {
+    await rpc?.forgetPaper?.(paperId);
+    const remaining = savedPapers.filter((item) => item.paperId !== paperId);
+    setSavedPapers(remaining);
+    if (studioPaper.paperId === paperId) {
+      const next = remaining[0] ?? DEFAULT_STUDIO_PAPER;
+      (rpc as Partial<WebLocalStorageRpc>)?.setActivePaperId?.(remaining[0]?.paperId ?? null);
+      setStudioPaper(next);
+    }
+  };
+
+  const activeLocalPdfUrl = localPdfEntry?.paperId === studioPaper.paperId ? localPdfEntry.url : null;
+
   return (
     <section className="st-web-sandbox" data-testid="web-sandbox-view" aria-labelledby="web-sandbox-title">
       <div className="st-web-top-strip">
@@ -163,8 +268,22 @@ export function WebSandboxView({
               {t("paper.back")}
             </Button>
           )}
-          <div>
-            <h1 id="web-sandbox-title" className="st-web-title">{t("web.title")}</h1>
+          <div className="st-web-title-block">
+            <div className="st-web-title-line">
+              <h1 id="web-sandbox-title" className="st-web-title">{t("web.title")}</h1>
+              {webStorageMode && (
+                <div className="st-web-status-row">
+                  <span className="st-web-badge" data-testid="web-storage-badge">
+                    {t("web.storage.badge")}
+                  </span>
+                  {engagementEnabled && (
+                    <span className="st-web-badge is-subtle" data-testid="web-engagement-badge">
+                      {t("web.engagement.badge")}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
             <p className="st-web-subtitle">{t("web.intro")}</p>
           </div>
         </div>
@@ -209,6 +328,7 @@ export function WebSandboxView({
             size="small"
             variant="secondary"
             onClick={() => {
+              onTrackEvent?.("jsonl_exported");
               const jsonl = buildStudioJsonlExport(studioPaper, "");
               if (typeof document !== "undefined") {
                 const blob = new Blob([jsonl], { type: "application/x-ndjson" });
@@ -225,7 +345,63 @@ export function WebSandboxView({
             {t("web.export.jsonl")}
           </Button>
         </form>
+
+        {webStorageMode && savedPapers.length > 0 && (
+          <div
+            className="st-web-library-bar"
+            data-testid="web-library-bar"
+            role="region"
+            aria-label={
+              savedPapers.length === 1
+                ? t("web.library.heading.one")
+                : t("web.library.heading", { count: savedPapers.length })
+            }
+          >
+            <span className="st-web-library-label">
+              {savedPapers.length === 1
+                ? t("web.library.heading.one")
+                : t("web.library.heading", { count: savedPapers.length })}
+            </span>
+            <div className="st-web-library-chips">
+              {savedPapers.map((item) => {
+                const isActive = item.paperId === studioPaper.paperId;
+                const totalMarks = item.highlights.length + item.strokes.length;
+                return (
+                  <div key={item.paperId} className={`st-web-library-chip ${isActive ? "is-active" : ""}`.trim()}>
+                    <button
+                      type="button"
+                      className="st-web-library-select"
+                      onClick={() => void handleSelectSavedPaper(item.paperId)}
+                      data-testid={`web-library-item-${item.paperId}`}
+                    >
+                      <span className="st-web-library-title">{item.title}</span>
+                      <span className="st-web-library-count">{totalMarks}</span>
+                    </button>
+                    {savedPapers.length > 1 && (
+                      <button
+                        type="button"
+                        className="st-web-library-del"
+                        aria-label={`${t("web.library.remove")}: ${item.title}`}
+                        title={t("web.library.remove")}
+                        onClick={() => void handleRemoveSavedPaper(item.paperId)}
+                        data-testid={`web-library-remove-${item.paperId}`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+
+      {quotaWarning && (
+        <div className="st-web-closed" role="status" data-testid="web-quota-warning">
+          <span>{t("web.storage.quota_warning")}</span>
+        </div>
+      )}
 
       {error && <ErrorBanner title={t("paper.error.title")} body={error} />}
 
@@ -239,12 +415,13 @@ export function WebSandboxView({
       <PaperStudioView
         paper={studioPaper}
         rpc={rpc}
-        hasWorkspace={hasWorkspace}
+        hasWorkspace={hasWorkspace || webStorageMode}
         onRequestWorkspace={onRequestWorkspace}
-        localPdfUrl={objectUrl}
+        localPdfUrl={activeLocalPdfUrl}
         onChangePaper={handlePaperUpdate}
         onUploadLocalPdf={handleFileChange}
         onOpenExternalPdf={onOpenPdfUrl}
+        onMilestoneSaved={() => onTrackEvent?.("milestone_saved")}
       />
     </section>
   );

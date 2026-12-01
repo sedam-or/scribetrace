@@ -5,6 +5,13 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-02 (Beta Testing — Zero-Login Free Web Studio & Middleware)
+### Added
+- **Hosted Free Web Studio (`github.io/scribetrace/app/`):** Updated `.github/workflows/deploy-web.yml` to build `dist-pages/` (`VITE_BASE_PATH=/scribetrace/app/ pnpm build:web`) and link directly from `website/index.html` and `website/docs.html` via `./app/`.
+- **Browser-Local Persistent Storage (`src/rpc/web-storage.ts`):** Added `createWebLocalStorageRpc` (`window.localStorage`) + IndexedDB binary PDF cache (`saveWebPdfBlob`, `loadWebPdfBlob`, `deleteWebPdfBlob`) so highlights, ink strokes, Markdown notes, milestones, and dropped local PDFs persist cleanly across reloads without login, paired with a Browser Library paper-switcher bar inside `WebSandboxView`.
+- **Zero-PII Aggregate Engagement Middleware (`tools/oa-proxy/worker.mjs`, `src/rpc/web-telemetry.ts`):** Extended the Cloudflare Worker with `POST /events`, `GET /stats`, and `GET /health` using strict JSON key allowlists (`{ event, surface }` only, HTTP `400` on any unexpected fields/PII), KV or memory aggregate counters, cookie-free `credentials: "omit"` delivery inside `src/rpc/web-oa-adapter.ts` (**R-41**), and a hard `__TAURI_INTERNALS__` block keeping Desktop 100% offline.
+- **Documentation Updates:** Updated `PRIVACY.md` (§1.4 Web Edition privacy boundary), `docs/REQUIREMENTS.md` (`FR-17`, `NFR-09`), and `docs/SYSTEM-DESIGN.md` with the GitHub Pages + Worker architecture.
+
 ## [0.2.0] - 2026-12-02 (Beta Testing — Paper-First Reading & Annotation Studio)
 ### Added
 - **Paper-First Onboarding (`SetupView`):** Direct DOI / arXiv / PDF launch entry bar, **Try with Sample Project** instant studio launch (`SAMPLE_STUDIO_PAPERS`), and compact optional 3-step Zotero 7 companion setup cards.

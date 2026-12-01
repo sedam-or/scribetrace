@@ -8,6 +8,7 @@ import { SetupView } from "./components/SetupView.tsx";
 import { PaperPage, type DirectPdfOpenResult, type PaperPageError } from "./components/PaperPage.tsx";
 import { importPaper, type ViewState } from "./model.ts";
 import type { Rpc } from "./rpc/rpc.ts";
+import type { EngagementEventName } from "./rpc/web-telemetry.ts";
 import {
   ZoteroError,
   type PaperItem,
@@ -97,9 +98,20 @@ export interface AppProps {
   initialSetupState?: SetupState;
   initialTrack?: "desktop" | "web";
   oaProxyUrl?: string;
+  webStorageMode?: boolean;
+  engagementEnabled?: boolean;
+  onTrackEvent?: (event: EngagementEventName) => void;
 }
 
-export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyUrl }: AppProps) {
+export function App({
+  rpc,
+  initialSetupState,
+  initialTrack = "desktop",
+  oaProxyUrl,
+  webStorageMode = false,
+  engagementEnabled = false,
+  onTrackEvent,
+}: AppProps) {
   const sampleRpcRef = useRef<Rpc | null>(null);
   const [setupState, setSetupState] = useState<SetupState>(
     initialSetupState ?? { kind: "unconfigured" },
@@ -642,14 +654,24 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
           ))}
         </select>
       )}
-      <Button
-        size="small"
-        variant="secondary"
-        onClick={() => void handleChooseFolder()}
-        data-testid="add-workspace-btn"
-      >
-        {t("workspace.add.action")}
-      </Button>
+      {webStorageMode ? (
+        <a
+          className="st-btn st-btn-secondary st-btn-sm"
+          href="../#download"
+          data-testid="web-desktop-download-link"
+        >
+          {t("web.desktop.cta")}
+        </a>
+      ) : (
+        <Button
+          size="small"
+          variant="secondary"
+          onClick={() => void handleChooseFolder()}
+          data-testid="add-workspace-btn"
+        >
+          {t("workspace.add.action")}
+        </Button>
+      )}
     </div>
   );
 
@@ -659,7 +681,10 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
         <Suspense fallback={<div className="st-detail-pane" />}>
           <WebSandboxView
             rpc={activeRpc}
-            hasWorkspace={setupState.kind !== "unconfigured" || sampleActive}
+            hasWorkspace={webStorageMode ? true : setupState.kind !== "unconfigured" || sampleActive}
+            webStorageMode={webStorageMode}
+            engagementEnabled={engagementEnabled}
+            onTrackEvent={onTrackEvent}
             onRequestWorkspace={handleChooseFolderForStudio}
             oaProxyUrl={oaProxyUrl}
             initialLink={readerInitialLink}

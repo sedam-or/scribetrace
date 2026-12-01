@@ -216,6 +216,13 @@
   "web.mark.add": "Save mark",
   "web.export.jsonl": "Download .scribetrace.jsonl",
   "web.closed.notice": "Closed access: no legal Open-Access PDF found. Open your local PDF copy above or annotate the abstract below.",
+  "web.storage.badge": "Saved locally in this browser (no login)",
+  "web.storage.quota_warning": "Browser storage is nearly full. Download .scribetrace.jsonl to keep a backup.",
+  "web.engagement.badge": "Anonymous aggregate counter only",
+  "web.library.heading": "Browser library ({count})",
+  "web.library.heading.one": "Browser library (1)",
+  "web.library.remove": "Remove from browser storage",
+  "web.desktop.cta": "Get Desktop App",
 
   "studio.toolbar.aria": "Studio reading tools",
   "studio.surface.aria": "Document view mode",

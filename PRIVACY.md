@@ -27,9 +27,15 @@ Aligned with [ARCHITECTURE.md](docs/ARCHITECTURE.md) and security specification 
 * **Browser-Delegated Update Checks:** In accordance with **SEC-28**, clicking "Check for Updates" executes zero in-app network requests and parses no remote manifests. The app displays your installed version and opens the official GitHub release page ([https://github.com/sedam-or/scribetrace/releases](https://github.com/sedam-or/scribetrace/releases), checked: 2026-11-06) in your default operating system browser via `tauri-plugin-opener`.
 * **External Link Confirmation:** Any external link clicked in notes or metadata triggers a confirmation dialog showing the full unshortened destination URL before dispatching to your system browser (**SEC-23**, **SEC-24**).
 
-### 1.3 Telemetry, Cookies, and Analytics
-* **Zero Telemetry:** ScribeTrace contains no analytics libraries, tracking pixels, crash-reporting agents, or usage telemetry.
-* **No Cookies or Local Tracking:** The sandboxed webview operates with local bundle isolation and sets no persistent cookies or web storage tracking identifiers.
+### 1.3 Telemetry, Cookies, and Analytics (Desktop Application)
+* **Zero Telemetry:** The native Desktop application contains zero analytics libraries, tracking pixels, crash-reporting agents, or usage telemetry.
+* **No Cookies or Local Tracking:** The Desktop sandboxed webview operates with local bundle isolation and sets no persistent cookies or external tracking identifiers.
+
+### 1.4 Hosted Free Web Edition (`github.io/scribetrace/app/`)
+When you voluntarily use the zero-login **Free Web Edition** in your web browser instead of installing the Desktop app:
+* **Browser-Local Persistence:** Your paper library, highlights, ink strokes, Markdown notes, and milestones stay inside your browser (`window.localStorage`, plus IndexedDB for locally dropped PDF binaries). No account or cloud login exists.
+* **Open-Access Lookup:** Pasting a DOI or arXiv link sends a metadata/PDF lookup from your browser to public **OpenAlex** / **arXiv** APIs (or the optional self-hosted Apache-2.0 middleware in `tools/oa-proxy/`).
+* **Optional Zero-PII Engagement Counter (`POST /events`):** If configured via `VITE_ENGAGEMENT_URL`, the Web Edition may emit strictly anonymous aggregate action counters (`web_session_start`, `paper_opened`, `pdf_dropped`, `highlight_saved`, `ink_saved`, `milestone_saved`, `jsonl_exported`). Requests use `credentials: "omit"` with **zero cookies, zero IP storage, zero user identifiers, and never transmit paper titles, DOIs, URLs, highlight quotes, or note text**. All desktop binaries (`__TAURI_INTERNALS__`) compile and enforce a hard runtime block preventing this counter from ever firing.
 
 ---
 

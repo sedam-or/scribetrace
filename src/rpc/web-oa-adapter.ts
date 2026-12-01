@@ -290,3 +290,37 @@ export async function resolvePaperLink(
     bodyParagraphs: [noticeText],
   };
 }
+
+/**
+ * Dispatches a strictly anonymous Web Edition engagement counter event (`keepalive: true`,
+ * `credentials: "omit"`). Never executes inside Tauri desktop builds.
+ */
+export async function postWebEngagementPayload(
+  endpointUrl: string,
+  payloadJson: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    return false;
+  }
+  const url = endpointUrl.trim();
+  if (
+    !/^https:\/\//i.test(url) &&
+    !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(url)
+  ) {
+    return false;
+  }
+  try {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      mode: "cors",
+      credentials: "omit",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: payloadJson,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

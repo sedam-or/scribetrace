@@ -87,3 +87,20 @@ Why two coordinated artifacts inside `.scribetrace/` instead of rewriting `.json
 | `open_external` | UI -> Tauri | `target`, `paperId` | `ExternalOpenOutcome` | `SEC-23/24` (Zotero/DOI native confirmation) |
 | `list_zotero_papers` / `import_marks` | UI -> Tauri | `paperId` | `PaperItem[]` / `ImportReport` | `127.0.0.1:23119` GET-only, no redirect, 15MB cap |
 | `read_note` / `save_note` / `export_obsidian` / `forget_paper` | UI -> Tauri | `paperId`, content | note / report / count | Marker-safe Obsidian write; clock-free Purge tombstone |
+
+
+---
+
+## Hosted Web Edition & Edge Middleware Architecture (`v0.2.1`)
+```
+  GitHub Pages (`github.io/scribetrace/`)
+   ├── `/`      -> Marketing & Docs (`website/`)
+   └── `/app/`  -> Web Studio SPA (`dist/` built with `VITE_BASE_PATH=/scribetrace/app/`)
+                     ├── Persistence: `WebLocalStorageRpc` (`localStorage`) + IndexedDB PDF Blob Cache
+                     ├── OA Metadata: Browser -> `api.openalex.org` / `arxiv.org`
+                     └── Optional Serverless Middleware (`tools/oa-proxy/worker.mjs`, Cloudflare Workers Free Tier)
+                           ├── `GET /?url=...` -> Allowlisted OA PDF CORS Proxy (50 MB cap, anti-SSRF)
+                           ├── `POST /events`  -> Zero-PII Aggregate Counter (`{ event, surface }` -> KV/memory)
+                           └── `GET /stats`    -> Aggregate daily & total counts (read-only)
+```
+All network primitives remain strictly isolated inside `src/rpc/web-oa-adapter.ts` per **R-41** and `tools/lint-ui-boundaries.mjs`.

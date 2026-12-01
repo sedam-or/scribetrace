@@ -2,3 +2,8 @@ name = "scribetrace-oa-proxy"
 main = "worker.mjs"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+# Optional: bind a free Cloudflare KV namespace for persistent aggregate counters on POST /events & GET /stats:
+# [[kv_namespaces]]
+# binding = "ENGAGEMENT_KV"
+# id = "<your-cloudflare-kv-namespace-id>"

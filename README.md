@@ -8,7 +8,7 @@
 [![CI](https://github.com/sedam-or/scribetrace/actions/workflows/ci.yml/badge.svg)](https://github.com/sedam-or/scribetrace/actions/workflows/ci.yml)
 [![Pages](https://github.com/sedam-or/scribetrace/actions/workflows/deploy-web.yml/badge.svg)](https://sedam-or.github.io/scribetrace/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-b44318.svg)](LICENSE)
-[![Release: v0.2.0 Beta](https://img.shields.io/badge/release-v0.2.0%20beta-b44318.svg)](https://github.com/sedam-or/scribetrace/releases)
+[![Release: v0.2.1 Beta](https://img.shields.io/badge/release-v0.2.1%20beta-b44318.svg)](https://github.com/sedam-or/scribetrace/releases)
 [![Rust](https://img.shields.io/badge/Rust-workspace-1f1b16.svg)](Cargo.toml)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-1f1b16.svg)](src-tauri/Cargo.toml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-15803d.svg)](CONTRIBUTING.md)
@@ -18,7 +18,7 @@ Paste any DOI, arXiv link, or local PDF to read, highlight sentences, and draw f
 
 `DOI / PDF OR ZOTERO 7 → HIGHLIGHT & INK → MILESTONE → DIFF → OBSIDIAN / FORGET`
 
-[Website & Docs](https://sedam-or.github.io/scribetrace/) · [Releases (v0.2.0 Beta)](https://github.com/sedam-or/scribetrace/releases) · [Design System](DESIGN.md) · [Format Spec](spec/FORMAT.md) · [Changelog](CHANGELOG.md)
+[Free Web Studio (`github.io`)](https://sedam-or.github.io/scribetrace/app/) · [Website & Docs](https://sedam-or.github.io/scribetrace/) · [Releases (v0.2.1 Beta)](https://github.com/sedam-or/scribetrace/releases) · [Design System](DESIGN.md) · [Format Spec](spec/FORMAT.md) · [Changelog](CHANGELOG.md)
 
 > *ScribeTrace is an independent project, not affiliated with or endorsed by Zotero or Obsidian.*
 
@@ -64,9 +64,13 @@ for a rebuttal — yet your PDF reader only shows today's final state.
 
 ## Quick start
 
-### Desktop Beta (`v0.2.0`)
+### Free Web Studio (`v0.2.1`, Zero Login)
 
-1. Download the `v0.2.0` beta pre-release for **macOS** (`.dmg`), **Windows**
+Open **[sedam-or.github.io/scribetrace/app/](https://sedam-or.github.io/scribetrace/app/)** directly in any browser — highlights, freehand ink strokes, Markdown notes, and dropped local PDFs stay saved in your browser (`localStorage` + IndexedDB) without creating an account. Export `.scribetrace.jsonl` or Markdown anytime.
+
+### Desktop Beta (`v0.2.1`)
+
+1. Download the `v0.2.1` beta pre-release for **macOS** (`.dmg`), **Windows**
    (`.msi` / `.exe`), or **Linux** (`.deb` / `.AppImage`) from
    [GitHub Releases](https://github.com/sedam-or/scribetrace/releases) and verify
    against the published `SHA256SUMS` file.
@@ -166,16 +170,16 @@ Quality and security gates run cleanly on every pull request and push to `main`:
 - [`docs/CI-CD.md`](docs/CI-CD.md) — release pipeline and verification rules
 - [`PRIVACY.md`](PRIVACY.md) — local-first privacy commitment
 - [`TRADEMARK.md`](TRADEMARK.md) — independent compatibility statement for Zotero and Obsidian
-- [`CHANGELOG.md`](CHANGELOG.md) — version history (`v0.1.0` Alpha → `v0.2.0` Beta)
+- [`CHANGELOG.md`](CHANGELOG.md) — version history (`v0.1.0` Alpha → `v0.2.1` Beta)
 
 </details>
 
 ## Status and roadmap
 
-ScribeTrace is **pre-1.0 (Beta Testing — `v0.2.0`)**:
+ScribeTrace is **pre-1.0 (Beta Testing — `v0.2.1`)**:
 
-- **Now (`v0.2.0` Beta):** Local-first Desktop app (macOS, Windows, Linux) + interactive **Paper Studio** (DOI/arXiv/local PDF reading, native text highlights, Bézier freehand ink, dual-layer `.scribetrace/` studio + milestone JSONL storage, Archival Light / Parchment Sepia / Dark Ink themes, dynamic tiling) + Zotero 7 bridge + Obsidian export + `scribetrace-cli`. The `.scribetrace/` file format remains **unstable v0** until refined through beta feedback.
-- **Planned (Architecture only):** A database-backed Web edition (`PostgreSQL`, server-enforced tenancy, SSRF-hardened OpenAlex/arXiv proxy, encrypted Cloud Sync) documented in [`docs/WEB-ARCHITECTURE.md`](docs/WEB-ARCHITECTURE.md). No cloud server or web storage account exists today.
+- **Now (`v0.2.1` Beta):** Local-first Desktop app (macOS, Windows, Linux) + interactive **Paper Studio** (DOI/arXiv/local PDF reading, native text highlights, Bézier freehand ink, dual-layer `.scribetrace/` studio + milestone JSONL storage, Archival Light / Parchment Sepia / Dark Ink themes, dynamic tiling) + **Free Browser Web Studio** (`github.io/scribetrace/app/` backed by `localStorage` & IndexedDB with optional Zero-PII engagement middleware in `tools/oa-proxy/`) + Zotero 7 bridge + Obsidian export + `scribetrace-cli`. The `.scribetrace/` file format remains **unstable v0** until refined through beta feedback.
+- **Planned (Architecture only):** Multi-user server-synced Web edition (`PostgreSQL`, server-enforced tenancy, encrypted Cloud Sync) documented in [`docs/WEB-ARCHITECTURE.md`](docs/WEB-ARCHITECTURE.md). No cloud account or user database exists today.
 - **No open-core pledge:** Every core feature of the desktop application remains Apache-2.0 open source.
 
 ## Contributing

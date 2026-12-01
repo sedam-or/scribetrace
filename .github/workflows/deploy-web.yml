@@ -5,6 +5,12 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      - 'src/**'
+      - 'index.html'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'vite.config.ts'
+      - 'tools/build-web-bundle.mjs'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
@@ -30,10 +36,26 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
+      - name: Setup Node & pnpm
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Build static website + Web Studio (/app/)
+        env:
+          VITE_BASE_PATH: /scribetrace/app/
+          VITE_OA_PROXY_URL: ${{ vars.VITE_OA_PROXY_URL }}
+          VITE_ENGAGEMENT_URL: ${{ vars.VITE_ENGAGEMENT_URL }}
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm install --frozen-lockfile
+          pnpm build:web
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: website
+          path: dist-pages
 
   deploy:
     name: Deploy to GitHub Pages
