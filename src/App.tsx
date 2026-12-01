@@ -1,17 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AppShell } from "./components/AppShell.tsx";
 import { Button } from "./components/Button.tsx";
 import { EmptyState } from "./components/EmptyState.tsx";
 import { PaperListRow } from "./components/PaperListRow.tsx";
-import { PaperStudioView } from "./components/PaperStudioView.tsx";
 import { SetupView } from "./components/SetupView.tsx";
-import { HistoryPanel } from "./HistoryPanel.tsx";
 import { PaperPage, type DirectPdfOpenResult, type PaperPageError } from "./components/PaperPage.tsx";
-import { MilestoneTimeline } from "./components/MilestoneTimeline.tsx";
-import { WebSandboxView } from "./components/WebSandboxView.tsx";
 import { importPaper, type ViewState } from "./model.ts";
-import { createSampleRpc, SAMPLE_STUDIO_PAPERS, SAMPLE_WORKSPACE_PATH } from "./rpc/mock.ts";
 import type { Rpc } from "./rpc/rpc.ts";
 import {
   ZoteroError,
@@ -21,9 +16,23 @@ import {
   type WorkspaceInfo,
 } from "./rpc/types.ts";
 import { createPaperLinkAdapter } from "./rpc/paper-link-adapter.ts";
-import { resolveDirectPdfUrl, resolvePaperLink } from "./rpc/web-oa-adapter.ts";
 import { setupReducer, type SetupState } from "./setupMachine.ts";
 import { t } from "./strings.ts";
+
+const SAMPLE_WORKSPACE_PATH = "sample://scribetrace-demo";
+
+const PaperStudioView = lazy(() =>
+  import("./components/PaperStudioView.tsx").then((m) => ({ default: m.PaperStudioView })),
+);
+const WebSandboxView = lazy(() =>
+  import("./components/WebSandboxView.tsx").then((m) => ({ default: m.WebSandboxView })),
+);
+const MilestoneTimeline = lazy(() =>
+  import("./components/MilestoneTimeline.tsx").then((m) => ({ default: m.MilestoneTimeline })),
+);
+const HistoryPanel = lazy(() =>
+  import("./HistoryPanel.tsx").then((m) => ({ default: m.HistoryPanel })),
+);
 
 function getPaperLinkError(error: unknown): PaperPageError {
   const code = error instanceof ZoteroError ? error.code : "internal";
@@ -52,8 +61,11 @@ function formatWorkspaceName(ws: WorkspaceInfo): string {
   return segments[segments.length - 1] ?? ws.path;
 }
 
-function buildFallbackStudioState(paper: PaperItem): StudioPaperState {
-  const preseeded = SAMPLE_STUDIO_PAPERS[paper.id];
+function buildFallbackStudioState(
+  paper: PaperItem,
+  sampleStudioMap?: Readonly<Record<string, StudioPaperState>>,
+): StudioPaperState {
+  const preseeded = sampleStudioMap?.[paper.id];
   if (preseeded) {
     return {
       ...preseeded,
@@ -88,7 +100,7 @@ export interface AppProps {
 }
 
 export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyUrl }: AppProps) {
-  const sampleRpc = useMemo(() => createSampleRpc(), []);
+  const sampleRpcRef = useRef<Rpc | null>(null);
   const [setupState, setSetupState] = useState<SetupState>(
     initialSetupState ?? { kind: "unconfigured" },
   );
@@ -117,7 +129,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const [studioLocalPdfUrl, setStudioLocalPdfUrl] = useState<string | null>(null);
   const [paperError, setPaperError] = useState<PaperPageError | null>(null);
 
-  const activeRpc = sampleActive ? sampleRpc : rpc;
+  const activeRpc = sampleActive && sampleRpcRef.current ? sampleRpcRef.current : rpc;
   const paperLinks = useMemo(() => createPaperLinkAdapter(activeRpc), [activeRpc]);
 
   const upsertWorkspace = (ws: WorkspaceInfo) => {
@@ -186,6 +198,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const handleOpenDirectPdf = async (paper: PaperItem): Promise<DirectPdfOpenResult | null> => {
     if (!paper.doiDisplay) return null;
     setPaperError(null);
+    const { resolveDirectPdfUrl } = await import("./rpc/web-oa-adapter.ts");
     const resolved = await resolveDirectPdfUrl(paper.doiDisplay);
     await openUrlWithHostOrBrowser(resolved.url);
     return { sourceLabel: resolved.sourceLabel, isDirectPdf: resolved.isDirectPdf };
@@ -204,9 +217,11 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
       }
 
       if (!loaded) {
-        loaded = buildFallbackStudioState(paper);
-        if (paper.doiDisplay && !SAMPLE_STUDIO_PAPERS[paper.id]) {
+        const mockMod = sampleActive ? await import("./rpc/mock.ts") : null;
+        loaded = buildFallbackStudioState(paper, mockMod?.SAMPLE_STUDIO_PAPERS);
+        if (paper.doiDisplay && !mockMod?.SAMPLE_STUDIO_PAPERS[paper.id]) {
           try {
+            const { resolvePaperLink } = await import("./rpc/web-oa-adapter.ts");
             const resolved = await resolvePaperLink(paper.doiDisplay, oaProxyUrl);
             loaded = {
               ...loaded,
@@ -225,7 +240,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
 
       setStudioState(loaded);
     },
-    [activeRpc, oaProxyUrl],
+    [activeRpc, oaProxyUrl, sampleActive],
   );
 
   const handleUpdateStudioState = useCallback(
@@ -294,6 +309,10 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   };
 
   const handleTrySample = async () => {
+    const mockMod = await import("./rpc/mock.ts");
+    const sampleClient = sampleRpcRef.current ?? mockMod.createSampleRpc();
+    sampleRpcRef.current = sampleClient;
+
     const sampleWs: WorkspaceInfo = {
       path: SAMPLE_WORKSPACE_PATH,
       name: t("workspace.sample.name"),
@@ -307,7 +326,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
     setPaperError(null);
     setPaperQuery("");
     setTrack("desktop");
-    const papers = await sampleRpc.connectZotero();
+    const papers = await sampleClient.connectZotero();
     setSetupState({
       kind: "connected",
       workspacePath: SAMPLE_WORKSPACE_PATH,
@@ -316,7 +335,9 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
     const first = papers[0];
     setSelectedPaperId(first?.id ?? null);
     if (first) {
-      const loaded = (await sampleRpc.loadStudioPaper?.(first.id)) ?? buildFallbackStudioState(first);
+      const loaded =
+        (await sampleClient.loadStudioPaper?.(first.id)) ??
+        buildFallbackStudioState(first, mockMod.SAMPLE_STUDIO_PAPERS);
       setStudioState(loaded);
       setShowStudio(true);
     }
@@ -635,20 +656,22 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   return (
     <AppShell navContent={navContent} headerActions={headerActions} hideSidebar={track === "web" && !isConnected}>
       {track === "web" ? (
-        <WebSandboxView
-          rpc={activeRpc}
-          hasWorkspace={setupState.kind !== "unconfigured" || sampleActive}
-          onRequestWorkspace={handleChooseFolderForStudio}
-          oaProxyUrl={oaProxyUrl}
-          initialLink={readerInitialLink}
-          initialLocalFile={readerLocalFile}
-          onBack={readerFromPaper || readerFromSetup ? () => {
-            setTrack("desktop");
-            setReaderFromPaper(false);
-            setReaderFromSetup(false);
-          } : undefined}
-          onOpenPdfUrl={(url) => void openUrlWithHostOrBrowser(url)}
-        />
+        <Suspense fallback={<div className="st-detail-pane" />}>
+          <WebSandboxView
+            rpc={activeRpc}
+            hasWorkspace={setupState.kind !== "unconfigured" || sampleActive}
+            onRequestWorkspace={handleChooseFolderForStudio}
+            oaProxyUrl={oaProxyUrl}
+            initialLink={readerInitialLink}
+            initialLocalFile={readerLocalFile}
+            onBack={readerFromPaper || readerFromSetup ? () => {
+              setTrack("desktop");
+              setReaderFromPaper(false);
+              setReaderFromSetup(false);
+            } : undefined}
+            onOpenPdfUrl={(url) => void openUrlWithHostOrBrowser(url)}
+          />
+        </Suspense>
       ) : isConnected ? (
         <div className="st-history-view">
           {showOnboarding && !showStudio && (
@@ -685,24 +708,26 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
           )}
 
           {activePaper && showStudio && studioState ? (
-            <PaperStudioView
-              paper={studioState}
-              zoteroPaper={activePaper}
-              rpc={activeRpc}
-              localPdfUrl={studioLocalPdfUrl}
-              onChangePaper={handleUpdateStudioState}
-              onUploadLocalPdf={(event) => {
-                const file = event.currentTarget.files?.[0];
-                if (!file) return;
-                if (studioLocalPdfUrl) URL.revokeObjectURL(studioLocalPdfUrl);
-                setStudioLocalPdfUrl(URL.createObjectURL(file));
-              }}
-              onOpenExternalPdf={(url) => void openUrlWithHostOrBrowser(url)}
-              onOpenZoteroLink={async (id, kind) => { await handleOpenExternal(id, kind); }}
-              onImportZoteroMarks={handleImport}
-              onBack={() => setShowStudio(false)}
-              backLabel={t("paper.back")}
-            />
+            <Suspense fallback={<div className="st-detail-pane" />}>
+              <PaperStudioView
+                paper={studioState}
+                zoteroPaper={activePaper}
+                rpc={activeRpc}
+                localPdfUrl={studioLocalPdfUrl}
+                onChangePaper={handleUpdateStudioState}
+                onUploadLocalPdf={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (!file) return;
+                  if (studioLocalPdfUrl) URL.revokeObjectURL(studioLocalPdfUrl);
+                  setStudioLocalPdfUrl(URL.createObjectURL(file));
+                }}
+                onOpenExternalPdf={(url) => void openUrlWithHostOrBrowser(url)}
+                onOpenZoteroLink={async (id, kind) => { await handleOpenExternal(id, kind); }}
+                onImportZoteroMarks={handleImport}
+                onBack={() => setShowStudio(false)}
+                backLabel={t("paper.back")}
+              />
+            </Suspense>
           ) : activePaper && !showHistory ? (
             <PaperPage
               paper={activePaper}
@@ -741,9 +766,11 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
                   {showAllEvents ? t("history.timeline.open") : t("history.events.open")}
                 </Button>
               </div>
-              {showAllEvents
-                ? <HistoryPanel state={historyState} />
-                : <MilestoneTimeline rpc={activeRpc} paperId={activePaper.id} paperTitle={activePaper.title} />}
+              <Suspense fallback={<div className="st-detail-pane" />}>
+                {showAllEvents
+                  ? <HistoryPanel state={historyState} />
+                  : <MilestoneTimeline rpc={activeRpc} paperId={activePaper.id} paperTitle={activePaper.title} />}
+              </Suspense>
             </>
           ) : null}
         </div>

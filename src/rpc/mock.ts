@@ -73,41 +73,54 @@ const makeFixtureMark = (index: number): Mark => ({
   modified: null,
 });
 
-const BASE_MILESTONE_MARKS = Array.from({ length: 200 }, (_, index) => makeFixtureMark(index + 1));
+let cachedBaseMarks: Mark[] | null = null;
+function getBaseMilestoneMarks(): Mark[] {
+  if (!cachedBaseMarks) {
+    cachedBaseMarks = Array.from({ length: 200 }, (_, index) => makeFixtureMark(index + 1));
+  }
+  return cachedBaseMarks;
+}
 const editedMark = (index: number, changes: Partial<Mark>) => ({
-  ...BASE_MILESTONE_MARKS[index - 1]!,
+  ...getBaseMilestoneMarks()[index - 1]!,
   ...changes,
 });
 const replaceFixtureMark = (marks: Mark[], replacement: Mark) =>
   marks.map((mark) => mark.key === replacement.key ? replacement : mark);
 
-const MILESTONE_SNAPSHOTS: Record<string, Mark[]> = {
-  "milestone-import": BASE_MILESTONE_MARKS.slice(0, 180),
-  "milestone-refresh": BASE_MILESTONE_MARKS.slice(0, 188),
-  "milestone-session": [
-    ...replaceFixtureMark(
-      BASE_MILESTONE_MARKS.slice(0, 188).filter((mark) => mark.key !== "mark-004"),
-      editedMark(10, { comment: "Margin note 10 revised.\nThis point is useful context." }),
-    ),
-    ...BASE_MILESTONE_MARKS.slice(188, 193),
-  ],
-  "milestone-manual": [
-    ...replaceFixtureMark(
-      BASE_MILESTONE_MARKS.slice(0, 188).filter((mark) => !["mark-004", "mark-008"].includes(mark.key)),
-      editedMark(10, { comment: "Margin note 10 revised.\nThis point is useful context." }),
-    ),
-    ...BASE_MILESTONE_MARKS.slice(188, 195),
-  ],
-  "milestone-latest": [
-    ...replaceFixtureMark(
-      BASE_MILESTONE_MARKS.slice(0, 188).filter((mark) => !["mark-004", "mark-008"].includes(mark.key)),
-      editedMark(10, { comment: "Margin note 10 revised for final review.\nThis point is useful context." }),
-    ),
-    BASE_MILESTONE_MARKS[3]!,
-    BASE_MILESTONE_MARKS[7]!,
-    ...BASE_MILESTONE_MARKS.slice(188, 200),
-  ],
-};
+let cachedMilestoneSnapshots: Record<string, Mark[]> | null = null;
+function getMilestoneSnapshots(): Record<string, Mark[]> {
+  if (!cachedMilestoneSnapshots) {
+    const base = getBaseMilestoneMarks();
+    cachedMilestoneSnapshots = {
+      "milestone-import": base.slice(0, 180),
+      "milestone-refresh": base.slice(0, 188),
+      "milestone-session": [
+        ...replaceFixtureMark(
+          base.slice(0, 188).filter((mark) => mark.key !== "mark-004"),
+          editedMark(10, { comment: "Margin note 10 revised.\nThis point is useful context." }),
+        ),
+        ...base.slice(188, 193),
+      ],
+      "milestone-manual": [
+        ...replaceFixtureMark(
+          base.slice(0, 188).filter((mark) => !["mark-004", "mark-008"].includes(mark.key)),
+          editedMark(10, { comment: "Margin note 10 revised.\nThis point is useful context." }),
+        ),
+        ...base.slice(188, 195),
+      ],
+      "milestone-latest": [
+        ...replaceFixtureMark(
+          base.slice(0, 188).filter((mark) => !["mark-004", "mark-008"].includes(mark.key)),
+          editedMark(10, { comment: "Margin note 10 revised for final review.\nThis point is useful context." }),
+        ),
+        base[3]!,
+        base[7]!,
+        ...base.slice(188, 200),
+      ],
+    };
+  }
+  return cachedMilestoneSnapshots;
+}
 
 const MILESTONE_NOTES: Record<string, string> = {
   "milestone-import": "Read-through notes: baseline.",
@@ -125,42 +138,48 @@ export const FIXTURE_MILESTONES: Milestone[] = [
   { id: "milestone-latest", ts: "2026-11-01T10:05:00Z", reason: "refresh", label: null, upto: { "mock-device": 204 } },
 ];
 
-export const FIXTURE_VISIBLE_HISTORY: HistoryEvent[] = [
-  ...BASE_MILESTONE_MARKS.map((mark, index) => ({
-    v: 1,
-    id: `fixture-mark-${String(index + 1).padStart(3, "0")}`,
-    device: "mock-device",
-    seq: fixtureMarkSequence(index + 1),
-    ts: mark.added ?? "2026-10-01T09:00:00Z",
-    author: "Me",
-    type: "mark_import" as const,
-    payload: mark,
-  })),
-  ...FIXTURE_MILESTONES.map((milestone) => ({
-    v: 1,
-    id: milestone.id,
-    device: "mock-device",
-    seq: (milestone.upto["mock-device"] ?? 0) + 1,
-    ts: milestone.ts,
-    author: "Me",
-    type: "milestone" as const,
-    payload: {
-      label: milestone.label,
-      reason: milestone.reason,
-      upto: milestone.upto,
-    },
-  })),
-  {
-    v: 1,
-    id: "fixture-rename-second-reading",
-    device: "mock-device",
-    seq: 206,
-    ts: "2026-11-02T10:05:00Z",
-    author: "Me",
-    type: "milestone_rename" as const,
-    payload: { milestone: "milestone-refresh", label: "Second reading" },
-  },
-].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq);
+let cachedVisibleHistory: HistoryEvent[] | null = null;
+function getFixtureVisibleHistory(): HistoryEvent[] {
+  if (!cachedVisibleHistory) {
+    cachedVisibleHistory = [
+      ...getBaseMilestoneMarks().map((mark, index) => ({
+        v: 1,
+        id: `fixture-mark-${String(index + 1).padStart(3, "0")}`,
+        device: "mock-device",
+        seq: fixtureMarkSequence(index + 1),
+        ts: mark.added ?? "2026-10-01T09:00:00Z",
+        author: "Me",
+        type: "mark_import" as const,
+        payload: mark,
+      })),
+      ...FIXTURE_MILESTONES.map((milestone) => ({
+        v: 1,
+        id: milestone.id,
+        device: "mock-device",
+        seq: (milestone.upto["mock-device"] ?? 0) + 1,
+        ts: milestone.ts,
+        author: "Me",
+        type: "milestone" as const,
+        payload: {
+          label: milestone.label,
+          reason: milestone.reason,
+          upto: milestone.upto,
+        },
+      })),
+      {
+        v: 1,
+        id: "fixture-rename-second-reading",
+        device: "mock-device",
+        seq: 206,
+        ts: "2026-11-02T10:05:00Z",
+        author: "Me",
+        type: "milestone_rename" as const,
+        payload: { milestone: "milestone-refresh", label: "Second reading" },
+      },
+    ].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq);
+  }
+  return cachedVisibleHistory;
+}
 
 function fixtureMarkSequence(markNumber: number): number {
   if (markNumber <= 180) return markNumber;
@@ -363,7 +382,7 @@ export const SAMPLE_STUDIO_PAPERS: Readonly<Record<string, StudioPaperState>> = 
 
 /** Built-in sample workspace used by "Try with Sample Project" (R-36). */
 export function createSampleRpc(): Rpc {
-  return createMockRpc(BASE_MILESTONE_MARKS.slice(0, 3), {
+  return createMockRpc(getBaseMilestoneMarks().slice(0, 3), {
     initialWorkspace: SAMPLE_WORKSPACE_PATH,
     papers: FIXTURE_PAPERS,
   });
@@ -449,7 +468,7 @@ export function createMockRpc(
       purgedPapers.has(paperId)
         ? []
         : paperId === FIXTURE_PAPERS[0]?.id
-          ? [...FIXTURE_VISIBLE_HISTORY, ...history].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq)
+          ? [...getFixtureVisibleHistory(), ...history].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq)
           : [...history],
     ),
     list_milestones: (paperId) => {
@@ -464,8 +483,9 @@ export function createMockRpc(
       );
     },
     milestone_diff: (paperId, fromId, toId) => {
-      const baseSnap = MILESTONE_SNAPSHOTS[fromId] ?? customSnapshots.get(`${paperId}:${fromId}`);
-      const nextSnap = MILESTONE_SNAPSHOTS[toId] ?? customSnapshots.get(`${paperId}:${toId}`);
+      const snapshots = getMilestoneSnapshots();
+      const baseSnap = snapshots[fromId] ?? customSnapshots.get(`${paperId}:${fromId}`);
+      const nextSnap = snapshots[toId] ?? customSnapshots.get(`${paperId}:${toId}`);
       if (!baseSnap || !nextSnap) return Promise.reject(new ZoteroError("milestone_missing"));
       return Promise.resolve(diffMilestoneMarks(fromId, toId, baseSnap, nextSnap));
     },

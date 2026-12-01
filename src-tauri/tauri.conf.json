@@ -22,8 +22,8 @@
   "app": {
     "windows": [{
       "title": "ScribeTrace",
-      "width": 1160,
-      "height": 760,
+      "width": 980,
+      "height": 640,
       "minWidth": 420,
       "minHeight": 500,
       "resizable": true
