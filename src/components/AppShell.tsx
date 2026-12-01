@@ -55,19 +55,15 @@ export function AppShell({
         <div className="st-header-brand">
           <div className="st-header-logo" aria-hidden="true">
             <svg
-              viewBox="0 0 24 24"
+              viewBox="0 0 16 16"
               width="20"
               height="20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              fill="currentColor"
             >
-              <line x1="4" y1="6" x2="20" y2="6" />
-              <line x1="4" y1="12" x2="16" y2="12" />
-              <line x1="4" y1="18" x2="12" y2="18" />
-              <circle cx="18" cy="15" r="3" />
+              <rect x="4" y="2.75" width="1.4" height="8.5" rx="0.2" opacity="0.58" />
+              <rect x="7.25" y="2.75" width="4.25" height="2.25" rx="0.2" opacity="0.45" />
+              <rect x="7.25" y="6.75" width="5.75" height="2.25" rx="0.2" opacity="0.76" />
+              <rect x="3" y="10.75" width="10" height="2.5" rx="0.2" />
             </svg>
           </div>
           <span className="st-header-title">{t("app.name")}</span>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="24" height="24" fill="currentColor" role="img" aria-label="ScribeTrace mark">
+  <!--
+    ScribeTrace Brand Mark (Single Color, 16x16 Architectural Grid)
+    Motifs: Scholar's Margin Rule, Three Reading Strata, and Anchored Present Baseline.
+  -->
+  <!-- Scholar's Margin Axis (tucked flush into the opaque anchor baseline) -->
+  <rect x="4" y="2.75" width="1.4" height="8.5" rx="0.2" opacity="0.58" />
+
+  <!-- Stratum 1: First Skim (Fading ink) -->
+  <rect x="7.25" y="2.75" width="4.25" height="2.25" rx="0.2" opacity="0.45" />
+  <!-- Stratum 2: Synthesis Pass (Deeper ink) -->
+  <rect x="7.25" y="6.75" width="5.75" height="2.25" rx="0.2" opacity="0.76" />
+  <!-- Stratum 3: Active Milestone Baseline (Crosses and anchors the margin rule) -->
+  <rect x="3" y="10.75" width="10" height="2.5" rx="0.2" />
+</svg>

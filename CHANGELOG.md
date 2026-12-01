@@ -5,7 +5,7 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-11-27
+## [0.1.0] - 2026-12-01 (Alpha Testing)
 ### Added
 - **Multi-Workspace Support (`SEC-18` compliant):** Approved workspace tracking in `Session` (`list_workspaces`, `switch_workspace`), header Workspace Switcher, and `+ Workspace` action.
 - **Day-1 & Habit Hooks (`R-36`–`R-38`):** 1-click **Try with Sample Project** demo mode (`createSampleRpc`), **Paper Search** filter, **On-Focus Zotero Refresh** prompt (`window` focus check with zero background polling), **Quote Format Presets** (`Obsidian Callout`, `Pandoc`, `Plain`), and **Markdown Milestone Diff Summary** copy.
@@ -29,9 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Decision log now records the pledge (no open core; no account or server), the second-agent review policy and the full-dev roles (decisions o, u, v).
 
-## Release notes draft: 1.0.0 (not released)
-Draft for the 1.0.0 release (AppImage first); do not publish until a release exists and the owner has checked the release candidate (decision n).
-- **What it is:** a recorder and history viewer for Zotero marks. Import marks, see milestones, compare two, copy a quote with its citation, keep notes, forget a paper's history, export one way to Obsidian.
-- **Who it is for:** PhD students and postdocs who use Zotero 7 and write in Markdown or Obsidian.
-- **Known limits:** needs Zotero 7 with local access on; no history of changing web pages; PDF and Markdown only; file format is unstable v0; Linux first.
-- **Claims to hold back until measured:** installer size, memory, start time, first-mark-in-5-minutes.
+## Release Policy (Pre-1.0 Alpha)
+- Releases begin at `v0.1.0` as pre-releases while alpha testing gathers feedback from researchers on macOS, Windows, and Linux.
+- Claims such as installer footprint, cold memory usage, and five-minute onboarding remain targets until measured across all release targets.

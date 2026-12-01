@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Documentation — ScribeTrace</title>
-  <meta name="description" content="Quickstart guide, open .scribetrace/ JSONL format specification, CLI reference, and security guarantees for ScribeTrace v1.0.0." />
+  <meta name="description" content="Quickstart guide, open .scribetrace/ JSONL format specification, CLI reference, and security guarantees for ScribeTrace v0.1.0 (Alpha)." />
   <link rel="canonical" href="https://sedam-or.github.io/scribetrace/docs.html" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d4ed8'/%3E%3Cpath d='M16 20h32M16 32h22M16 44h14' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='44' cy='40' r='7' fill='none' stroke='%23fff' stroke-width='5'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3.2' fill='%23B44318'/%3E%3Crect x='4' y='2.75' width='1.4' height='8.5' rx='0.2' fill='%23FDFBF7' opacity='0.58'/%3E%3Crect x='7.25' y='2.75' width='4.25' height='2.25' rx='0.2' fill='%23FDFBF7' opacity='0.45'/%3E%3Crect x='7.25' y='6.75' width='5.75' height='2.25' rx='0.2' fill='%23FDFBF7' opacity='0.76'/%3E%3Crect x='3' y='10.75' width='10' height='2.5' rx='0.2' fill='%23FDFBF7'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -15,7 +15,14 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="./" class="brand">
-        <span class="brand-mark" aria-hidden="true">ST</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+            <rect x="4" y="2.75" width="1.4" height="8.5" rx="0.2" opacity="0.58" />
+            <rect x="7.25" y="2.75" width="4.25" height="2.25" rx="0.2" opacity="0.45" />
+            <rect x="7.25" y="6.75" width="5.75" height="2.25" rx="0.2" opacity="0.76" />
+            <rect x="3" y="10.75" width="10" height="2.5" rx="0.2" />
+          </svg>
+        </span>
         <span class="brand-name">ScribeTrace</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
@@ -47,7 +54,7 @@
     <main id="docs-main" class="docs-content">
       <h1 data-i18n="docs.page.title">ScribeTrace Documentation</h1>
       <p class="section-lead" data-i18n="docs.page.lead">
-        Everything needed to install ScribeTrace Desktop v1.0.0, organize workspaces, compare milestones, and inspect your open .scribetrace/ files.
+        Guide to installing ScribeTrace Desktop v0.1.0 (Alpha), isolating project workspaces, comparing milestones, and inspecting open .scribetrace/ files.
       </p>
 
       <section id="quickstart" class="docs-section">
@@ -143,7 +150,7 @@ scribetrace-cli export ./my-workspace --paper z_6WG6QNHB &gt; summary.md</code><
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>ScribeTrace · Apache-2.0 License</span>
+      <span>ScribeTrace v0.1.0-alpha · Apache-2.0 License</span>
       <nav class="footer-links" aria-label="Footer">
         <a href="./" data-i18n="docs.nav.home">Home</a>
         <a href="https://github.com/sedam-or/scribetrace/releases" rel="noopener noreferrer">Releases</a>

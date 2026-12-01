@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="ScribeTrace — Remember how your reading changed.">
+  <title>ScribeTrace</title>
+
+  <!-- Warm Archival Paper Canvas -->
+  <rect width="1280" height="320" fill="#FAF7F2" />
+
+  <!-- Subtle Watermark Geometry on Right Margin -->
+  <g transform="translate(1030, -30) scale(20)" fill="#1F1B16" opacity="0.04">
+    <rect x="4" y="2.75" width="1.4" height="8.5" rx="0.2" />
+    <rect x="7.25" y="2.75" width="4.25" height="2.25" rx="0.2" />
+    <rect x="7.25" y="6.75" width="5.75" height="2.25" rx="0.2" />
+    <rect x="3" y="10.75" width="10" height="2.5" rx="0.2" />
+  </g>
+
+  <!-- Brand Seal: Burnt Terracotta Squircle + Margin & Strata Emblem -->
+  <g transform="translate(96, 72)">
+    <rect width="176" height="176" rx="28" fill="#B44318" />
+    <g transform="scale(11)" fill="#FDFBF7">
+      <rect x="4" y="2.75" width="1.4" height="8.5" rx="0.2" opacity="0.58" />
+      <rect x="7.25" y="2.75" width="4.25" height="2.25" rx="0.2" opacity="0.45" />
+      <rect x="7.25" y="6.75" width="5.75" height="2.25" rx="0.2" opacity="0.76" />
+      <rect x="3" y="10.75" width="10" height="2.5" rx="0.2" />
+    </g>
+  </g>
+
+  <!-- Editorial Stack (left-aligned at x=344) -->
+  <text x="344" y="86" font-family="'JetBrains Mono','Liberation Mono','DejaVu Sans Mono',monospace" font-size="12" letter-spacing="3.5" fill="#756C60">LOCAL-FIRST READING HISTORY</text>
+  <text x="340" y="174" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="78" font-weight="600" letter-spacing="-0.02em" fill="#1F1B16">ScribeTrace</text>
+  <text x="344" y="218" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Liberation Sans',sans-serif" font-size="21" fill="#524A40">Remember how your reading changed.</text>
+
+  <!-- Workflow Trace Chain -->
+  <text x="346" y="268" font-family="'JetBrains Mono','Liberation Mono','DejaVu Sans Mono',monospace" font-size="13" letter-spacing="1.6" fill="#1F1B16">ZOTERO 7  <tspan fill="#B44318">&#8594;</tspan>  IMPORT  <tspan fill="#B44318">&#8594;</tspan>  MILESTONE  <tspan fill="#B44318">&#8594;</tspan>  DIFF  <tspan fill="#B44318">&#8594;</tspan>  OBSIDIAN</text>
+</svg>
