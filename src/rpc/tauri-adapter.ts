@@ -5,11 +5,13 @@ import type {
   ExternalOpenOutcome,
   HistoryEvent,
   ImportReport,
+  Mark,
   Milestone,
   MilestoneDiff,
   ObsidianExportReport,
   PaperItem,
   PaperLinkRequest,
+  StudioPaperState,
   WorkspaceInfo,
 } from "./types.ts";
 import { wrap } from "./wrap.ts";
@@ -36,4 +38,14 @@ export const tauriRpc: Rpc = {
     wrap(invoke<ObsidianExportReport | null>("export_obsidian", { paperId, title })),
   open_external: (request: PaperLinkRequest) =>
     wrap(invoke<ExternalOpenOutcome>("open_external", { target: request.target, paperId: request.paperId })),
+  openPdfUrl: (url: string) =>
+    wrap(invoke<ExternalOpenOutcome>("open_pdf_url", { url })),
+  loadStudioPaper: (paperId: string) =>
+    wrap(invoke<StudioPaperState | null>("load_studio_paper", { paperId })),
+  saveStudioPaper: (state: StudioPaperState) =>
+    wrap(invoke<void>("save_studio_paper", { state })),
+  listStudioPapers: () =>
+    wrap(invoke<StudioPaperState[]>("list_studio_papers")),
+  recordStudioMilestone: (paperId: string, doi: string | null, label: string | null, marks: Mark[]) =>
+    wrap(invoke<ImportReport>("record_studio_milestone", { paperId, doi, label, marks })),
 };

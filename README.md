@@ -8,19 +8,17 @@
 [![CI](https://github.com/sedam-or/scribetrace/actions/workflows/ci.yml/badge.svg)](https://github.com/sedam-or/scribetrace/actions/workflows/ci.yml)
 [![Pages](https://github.com/sedam-or/scribetrace/actions/workflows/deploy-web.yml/badge.svg)](https://sedam-or.github.io/scribetrace/)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-b44318.svg)](LICENSE)
-[![Release: v0.1.0 Alpha](https://img.shields.io/badge/release-v0.1.0%20alpha-orange.svg)](https://github.com/sedam-or/scribetrace/releases)
+[![Release: v0.2.0 Beta](https://img.shields.io/badge/release-v0.2.0%20beta-b44318.svg)](https://github.com/sedam-or/scribetrace/releases)
 [![Rust](https://img.shields.io/badge/Rust-workspace-1f1b16.svg)](Cargo.toml)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-1f1b16.svg)](src-tauri/Cargo.toml)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-15803d.svg)](CONTRIBUTING.md)
 
-**A local-first reading history companion you actually own.**
-You read a paper in stages; readers only keep today. ScribeTrace works beside
-Zotero 7 and Obsidian, storing every revision of your marks and notes in open
-`.scribetrace/` files you own.
+**A local-first reading studio & history companion you actually own.**
+Paste any DOI, arXiv link, or local PDF to read, highlight sentences, and draw freehand ink notes — or sync beside Zotero 7 and Obsidian — saving every pass in open `.scribetrace/` files you own.
 
-`ZOTERO 7 → IMPORT → MILESTONE → DIFF → FORGET → OBSIDIAN`
+`DOI / PDF OR ZOTERO 7 → HIGHLIGHT & INK → MILESTONE → DIFF → OBSIDIAN / FORGET`
 
-[Website & Docs](https://sedam-or.github.io/scribetrace/) · [Releases (v0.1.0 Alpha)](https://github.com/sedam-or/scribetrace/releases) · [Format Spec](spec/FORMAT.md) · [Changelog](CHANGELOG.md)
+[Website & Docs](https://sedam-or.github.io/scribetrace/) · [Releases (v0.2.0 Beta)](https://github.com/sedam-or/scribetrace/releases) · [Design System](DESIGN.md) · [Format Spec](spec/FORMAT.md) · [Changelog](CHANGELOG.md)
 
 > *ScribeTrace is an independent project, not affiliated with or endorsed by Zotero or Obsidian.*
 
@@ -55,24 +53,25 @@ for a rebuttal — yet your PDF reader only shows today's final state.
 
 | Area | Highlights |
 | --- | --- |
-| Capture | One-click import and refresh from Zotero 7 local API (`127.0.0.1:23119`), or bundled Sample Project |
-| History | Named milestones, arbitrary two-cut diffs (`added` / `edited` / `removed`), Markdown diff copy |
-| Citations | Instant copy presets for Obsidian Callout, Pandoc (`[@key, p. X]`), and Plain format |
-| Notes & Export | Per-paper Markdown notes and non-destructive one-way export to an Obsidian `ScribeTrace/` folder |
-| Workspaces | Isolated `.scribetrace/` project folders with OS-dialog-verified switching (`SEC-18`) |
-| Erase (`Forget`) | Local log removal with explicit confirmation and cross-device deterministic purge tombstone |
-| CLI | Read-only `scribetrace-cli check` and `scribetrace-cli export` backed by the same Rust core |
+| Paper Studio (`v0.2.0`) | Open a DOI, arXiv link, or local PDF straight from onboarding; highlight natively (`Selection` popover in Yellow/Green/Red + inline note) and draw normalized Bézier freehand ink |
+| Direct PDF Access | Resolves arXiv & OpenAlex open-access DOIs straight to `.pdf` URLs with SSRF-hardened host guards (`open_pdf_url`) + OpenAlex abstract reconstruction |
+| Editorial Themes & Tiling | **Archival Light**, **Parchment Sepia**, **Dark Ink**, and **System** themes (`DESIGN.md`); responsive tiling down to `420x500` |
+| Zotero 7 Companion | One-click import and refresh from Zotero 7 local API (`127.0.0.1:23119`), plus bundled Sample Project |
+| History & Milestones | Named milestones saved to append-only per-device `.jsonl`, arbitrary two-cut diffs (`added` / `edited` / `removed`), Markdown diff copy |
+| Citations & Notes | Instant copy presets (`Obsidian Callout`, `Pandoc`, `Plain`), persistent paper Markdown notes, one-way Obsidian `ScribeTrace/` export |
+| Workspaces & Erase (`Forget`) | Isolated `.scribetrace/` folders with OS-dialog-verified switching (`SEC-18`) and deterministic purge tombstones |
+| CLI | Read-only `scribetrace-cli check` and `scribetrace-cli export` backed by `scribetrace-core` |
 
 ## Quick start
 
-### Desktop Alpha (`v0.1.0`)
+### Desktop Beta (`v0.2.0`)
 
-1. Download the `v0.1.0` alpha pre-release for **macOS** (`.dmg`), **Windows**
+1. Download the `v0.2.0` beta pre-release for **macOS** (`.dmg`), **Windows**
    (`.msi` / `.exe`), or **Linux** (`.deb` / `.AppImage`) from
    [GitHub Releases](https://github.com/sedam-or/scribetrace/releases) and verify
    against the published `SHA256SUMS` file.
-2. Open **Zotero 7** → **Settings → Advanced** and tick *"Allow other applications on this computer to communicate with Zotero"*.
-3. Open ScribeTrace, pick a project folder (or click **Try with Sample Project**), press **Connect**, and import your first marks.
+2. Paste any **DOI / arXiv link**, open a **local `.pdf`**, or click **Try with Sample Project** on first launch to begin highlighting and sketching right away.
+3. *(Optional)* To sync an existing Zotero 7 library, open **Zotero 7 → Settings → Advanced**, tick *"Allow other applications on this computer to communicate with Zotero"*, choose a workspace folder, and press **Connect**.
 
 ### CLI (`scribetrace-cli`)
 
@@ -126,8 +125,8 @@ Desktop Shell (src-tauri · Tauri v2 + Rust)
 
 Quality and security gates run cleanly on every pull request and push to `main`:
 
-- **97 Rust workspace tests** across `scribetrace-core`, `scribetrace-shell`, `scribetrace-cli`, `scribetrace-wasm`, and spec test vectors
-- **48 frontend unit tests** + **4 boundary linter tests** verifying copy hygiene, quote presets, setup transitions, and RPC isolation
+- **111 Rust workspace tests** across `scribetrace-core`, `scribetrace-shell`, `scribetrace-cli`, `scribetrace-wasm`, and spec test vectors
+- **54 frontend unit tests** + **4 boundary linter tests** verifying copy hygiene, quote presets, setup transitions, native Paper Studio offsets/milestones, and RPC isolation
 - **Dependency & core purity gates (`./tools/check-gates.sh`)** enforcing that `scribetrace-core` stays free of Tauri, TLS stacks, filesystem watchers, and PDF parsers (`>= 80%` line coverage enforced via `cargo-llvm-cov`)
 - **Supply-chain & DCO checks** via `cargo-deny`, `cargo-audit`, SHA-pinned GitHub Actions, and mandatory `Signed-off-by` commits
 - **Hostile text defense** rendering imported highlight strings and Markdown notes strictly as inert text to prevent HTML, script, or BiDi control injection
@@ -156,7 +155,10 @@ Quality and security gates run cleanly on every pull request and push to `main`:
 <details>
 <summary><strong>Full documentation map</strong></summary>
 
-- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — staged requirements (`R-01`–`R-43`)
+- [`docs/PRODUCT-BRIEF.md`](docs/PRODUCT-BRIEF.md) — product strategy & pre-1.0 roadmap
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) — functional & non-functional requirements (`FR-01`–`FR-16`, `NFR-01`–`NFR-08`)
+- [`docs/SYSTEM-DESIGN.md`](docs/SYSTEM-DESIGN.md) — dual-layer `.scribetrace/studio/` & JSONL architecture
+- [`DESIGN.md`](DESIGN.md) — editorial design system, themes, and tiling layout contract
 - [`docs/DECISION-LOG.md`](docs/DECISION-LOG.md) — architectural and product decisions
 - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — developer environment setup
 - [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) — Linux-first manual user guide
@@ -164,15 +166,15 @@ Quality and security gates run cleanly on every pull request and push to `main`:
 - [`docs/CI-CD.md`](docs/CI-CD.md) — release pipeline and verification rules
 - [`PRIVACY.md`](PRIVACY.md) — local-first privacy commitment
 - [`TRADEMARK.md`](TRADEMARK.md) — independent compatibility statement for Zotero and Obsidian
-- [`CHANGELOG.md`](CHANGELOG.md) — version history (`v0.1.0` Alpha onward)
+- [`CHANGELOG.md`](CHANGELOG.md) — version history (`v0.1.0` Alpha → `v0.2.0` Beta)
 
 </details>
 
 ## Status and roadmap
 
-ScribeTrace is **pre-1.0 (Alpha Testing — `v0.1.0`)**:
+ScribeTrace is **pre-1.0 (Beta Testing — `v0.2.0`)**:
 
-- **Now (`v0.1.0` Alpha):** Local-first Desktop app (macOS, Windows, Linux) + `scribetrace-cli` for Zotero 7 milestone capture, diffs, multi-workspace isolation, forget controls, and one-way Obsidian export. The `.scribetrace/` file format is marked **unstable v0** until refined through alpha feedback.
+- **Now (`v0.2.0` Beta):** Local-first Desktop app (macOS, Windows, Linux) + interactive **Paper Studio** (DOI/arXiv/local PDF reading, native text highlights, Bézier freehand ink, dual-layer `.scribetrace/` studio + milestone JSONL storage, Archival Light / Parchment Sepia / Dark Ink themes, dynamic tiling) + Zotero 7 bridge + Obsidian export + `scribetrace-cli`. The `.scribetrace/` file format remains **unstable v0** until refined through beta feedback.
 - **Planned (Architecture only):** A database-backed Web edition (`PostgreSQL`, server-enforced tenancy, SSRF-hardened OpenAlex/arXiv proxy, encrypted Cloud Sync) documented in [`docs/WEB-ARCHITECTURE.md`](docs/WEB-ARCHITECTURE.md). No cloud server or web storage account exists today.
 - **No open-core pledge:** Every core feature of the desktop application remains Apache-2.0 open source.
 

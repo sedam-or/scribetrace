@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-load-studio-paper"
+description = "Enables the load_studio_paper command without any pre-configured scope."
+commands.allow = ["load_studio_paper"]
+
+[[permission]]
+identifier = "deny-load-studio-paper"
+description = "Denies the load_studio_paper command without any pre-configured scope."
+commands.deny = ["load_studio_paper"]

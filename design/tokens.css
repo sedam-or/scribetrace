@@ -1,189 +1,261 @@
 /**
- * ScribeTrace Design System: Core Tokens & Custom Properties
- * W3C DTCG Aligned | Light & Dark Themes | WCAG 2.2 AA Compliant
+ * ScribeTrace Design System: Editorial Archival Paper & Clean Glassmorphism
+ * Themes: Archival Light (default), Reading Parchment (sepia), Dark Ink (dark), System (auto)
+ * WCAG 2.2 AA/AAA Contrast Verified | Zero Generic Default Blue
  */
 
 :root,
 [data-theme="light"] {
-  /* Color Palette - Neutrals & Surfaces */
-  --st-color-bg-canvas: #ffffff;
-  --st-color-bg-subtle: #f8fafc;
-  --st-color-bg-surface: #ffffff;
-  --st-color-bg-surface-raised: #f1f5f9;
-  --st-color-bg-surface-active: #e2e8f0;
+  /* Editorial Archival Paper Surfaces */
+  --st-color-bg-canvas: #f4efe6;
+  --st-color-bg-subtle: #ece5d8;
+  --st-color-bg-surface: rgba(253, 251, 247, 0.88);
+  --st-color-bg-surface-solid: #fdfbf7;
+  --st-color-bg-surface-raised: #f7f3eb;
+  --st-color-bg-surface-active: #ebe3d5;
+  --st-color-bg-ambient-1: rgba(180, 67, 24, 0.05);
+  --st-color-bg-ambient-2: rgba(117, 108, 96, 0.06);
+
+  /* Glassmorphism Layers */
+  --st-glass-bg: rgba(253, 251, 247, 0.78);
+  --st-glass-bg-strong: rgba(253, 251, 247, 0.92);
+  --st-glass-border: rgba(255, 255, 255, 0.72);
 
   /* Typography Colors */
-  --st-color-text-primary: #0f172a;    /* Contrast 17.85:1 on #ffffff */
-  --st-color-text-secondary: #475569;  /* Contrast 7.58:1 on #ffffff */
-  --st-color-text-muted: #64748b;      /* Contrast 4.78:1 on #ffffff */
-  --st-color-text-inverse: #ffffff;
+  --st-color-text-primary: #1f1b16;     /* Contrast >15:1 on #fdfbf7 */
+  --st-color-text-secondary: #524a40;   /* Contrast >7.5:1 on #fdfbf7 */
+  --st-color-text-muted: #6e6457;       /* Contrast >5.1:1 on #fdfbf7 */
+  --st-color-text-inverse: #fdfbf7;
 
-  /* Borders & Dividers */
-  --st-color-border: #cbd5e1;          /* UI border contrast 3.01:1 */
-  --st-color-border-subtle: #e2e8f0;
-  --st-color-border-strong: #94a3b8;
+  /* Hairline Borders */
+  --st-color-border: rgba(31, 27, 22, 0.14);
+  --st-color-border-subtle: rgba(31, 27, 22, 0.08);
+  --st-color-border-strong: rgba(31, 27, 22, 0.24);
 
-  /* Primary Brand Action */
-  --st-color-primary: #1d4ed8;         /* Contrast 6.70:1 on #ffffff */
-  --st-color-primary-hover: #1e40af;
-  --st-color-primary-active: #172554;
-  --st-color-primary-subtle: #eff6ff;
+  /* Brand Accent: Editorial Burnt Terracotta */
+  --st-color-primary: #b44318;          /* Contrast 5.34:1 with #fdfbf7 */
+  --st-color-primary-hover: #963612;
+  --st-color-primary-active: #7a2b0d;
+  --st-color-primary-subtle: rgba(180, 67, 24, 0.09);
+  --st-color-primary-border: rgba(180, 67, 24, 0.28);
 
   /* Keyboard Focus Ring */
-  --st-color-focus-ring: #2563eb;
-  --st-color-focus-offset: #ffffff;
+  --st-color-focus-ring: #b44318;
+  --st-color-focus-offset: #fdfbf7;
 
-  /* History State 1: Added (Emerald) */
-  --st-mark-added: #15803d;            /* Contrast 5.02:1 on #ffffff */
-  --st-mark-added-bg: #ecfdf5;
-  --st-mark-added-border: #a7f3d0;
+  /* History State 1: Added (Archival Emerald) */
+  --st-mark-added: #157347;
+  --st-mark-added-bg: rgba(21, 115, 71, 0.1);
+  --st-mark-added-border: rgba(21, 115, 71, 0.28);
 
-  /* History State 2: Edited (Amber) */
-  --st-mark-edited: #b45309;           /* Contrast 5.02:1 on #ffffff */
-  --st-mark-edited-bg: #fffbeb;
-  --st-mark-edited-border: #fde68a;
+  /* History State 2: Edited (Ochre Amber) */
+  --st-mark-edited: #a15207;
+  --st-mark-edited-bg: rgba(161, 82, 7, 0.1);
+  --st-mark-edited-border: rgba(161, 82, 7, 0.28);
 
-  /* History State 3: Removed (Rose) */
-  --st-mark-removed: #b91c1c;          /* Contrast 6.47:1 on #ffffff */
-  --st-mark-removed-bg: #fef2f2;
-  --st-mark-removed-border: #fecaca;
+  /* History State 3: Removed (Carmine) */
+  --st-mark-removed: #b42318;
+  --st-mark-removed-bg: rgba(180, 35, 24, 0.09);
+  --st-mark-removed-border: rgba(180, 35, 24, 0.28);
 
   /* Error & Warning */
-  --st-color-error-text: #b91c1c;
-  --st-color-error-bg: #fef2f2;
-  --st-color-error-border: #fecaca;
+  --st-color-error-text: #b42318;
+  --st-color-error-bg: rgba(180, 35, 24, 0.07);
+  --st-color-error-border: rgba(180, 35, 24, 0.28);
 
   /* Shadows */
-  --st-shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --st-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --st-shadow-modal: 0 4px 16px rgba(15, 23, 42, 0.16);
+  --st-shadow-subtle: 0 1px 2px rgba(31, 27, 22, 0.05);
+  --st-shadow-card: 0 1px 3px rgba(31, 27, 22, 0.06), 0 8px 24px rgba(31, 27, 22, 0.045);
+  --st-shadow-modal: 0 12px 32px rgba(31, 27, 22, 0.14);
 }
 
+/* Theme 2: Reading Parchment (Warm Sepia for long reading sessions) */
+[data-theme="sepia"] {
+  --st-color-bg-canvas: #ece2cf;
+  --st-color-bg-subtle: #e3d6be;
+  --st-color-bg-surface: rgba(248, 242, 230, 0.9);
+  --st-color-bg-surface-solid: #f8f2e6;
+  --st-color-bg-surface-raised: #f1e8d6;
+  --st-color-bg-surface-active: #e3d5bc;
+  --st-color-bg-ambient-1: rgba(154, 52, 18, 0.06);
+  --st-color-bg-ambient-2: rgba(92, 71, 48, 0.07);
+
+  --st-glass-bg: rgba(248, 242, 230, 0.82);
+  --st-glass-bg-strong: rgba(248, 242, 230, 0.94);
+  --st-glass-border: rgba(255, 250, 240, 0.65);
+
+  --st-color-text-primary: #292017;
+  --st-color-text-secondary: #594938;
+  --st-color-text-muted: #705e4b;
+  --st-color-text-inverse: #faf5eb;
+
+  --st-color-border: rgba(41, 32, 23, 0.15);
+  --st-color-border-subtle: rgba(41, 32, 23, 0.09);
+  --st-color-border-strong: rgba(41, 32, 23, 0.26);
+
+  --st-color-primary: #9a3412;
+  --st-color-primary-hover: #7c2d12;
+  --st-color-primary-active: #63220d;
+  --st-color-primary-subtle: rgba(154, 52, 18, 0.1);
+  --st-color-primary-border: rgba(154, 52, 18, 0.3);
+
+  --st-color-focus-ring: #9a3412;
+  --st-color-focus-offset: #f8f2e6;
+
+  --st-mark-added: #166534;
+  --st-mark-added-bg: rgba(22, 101, 52, 0.1);
+  --st-mark-added-border: rgba(22, 101, 52, 0.28);
+
+  --st-mark-edited: #92400e;
+  --st-mark-edited-bg: rgba(146, 64, 14, 0.11);
+  --st-mark-edited-border: rgba(146, 64, 14, 0.3);
+
+  --st-mark-removed: #991b1b;
+  --st-mark-removed-bg: rgba(153, 27, 27, 0.1);
+  --st-mark-removed-border: rgba(153, 27, 27, 0.28);
+
+  --st-color-error-text: #991b1b;
+  --st-color-error-bg: rgba(153, 27, 27, 0.08);
+  --st-color-error-border: rgba(153, 27, 27, 0.3);
+
+  --st-shadow-subtle: 0 1px 2px rgba(41, 32, 23, 0.06);
+  --st-shadow-card: 0 1px 3px rgba(41, 32, 23, 0.07), 0 8px 22px rgba(41, 32, 23, 0.05);
+  --st-shadow-modal: 0 12px 32px rgba(41, 32, 23, 0.18);
+}
+
+/* Theme 3: Dark Ink (Warm Archival Charcoal) */
 [data-theme="dark"] {
-  /* Color Palette - Neutrals & Surfaces */
-  --st-color-bg-canvas: #0f172a;
-  --st-color-bg-subtle: #1e293b;
-  --st-color-bg-surface: #1e293b;
-  --st-color-bg-surface-raised: #334155;
-  --st-color-bg-surface-active: #475569;
+  --st-color-bg-canvas: #141311;
+  --st-color-bg-subtle: #1b1916;
+  --st-color-bg-surface: rgba(31, 28, 25, 0.86);
+  --st-color-bg-surface-solid: #1f1c19;
+  --st-color-bg-surface-raised: #292521;
+  --st-color-bg-surface-active: #332e29;
+  --st-color-bg-ambient-1: rgba(224, 109, 68, 0.075);
+  --st-color-bg-ambient-2: rgba(170, 163, 152, 0.045);
 
-  /* Typography Colors */
-  --st-color-text-primary: #f8fafc;    /* Contrast 17.06:1 on #0f172a */
-  --st-color-text-secondary: #94a3b8;  /* Contrast 6.96:1 on #0f172a */
-  --st-color-text-muted: #94a3b8;      /* QA fix: Contrast 6.96:1 on #0f172a */
-  --st-color-text-inverse: #0f172a;
+  --st-glass-bg: rgba(28, 26, 23, 0.78);
+  --st-glass-bg-strong: rgba(36, 33, 29, 0.9);
+  --st-glass-border: rgba(255, 255, 255, 0.09);
 
-  /* Borders & Dividers */
-  --st-color-border: #334155;          /* Contrast 3.05:1 on #0f172a */
-  --st-color-border-subtle: #1e293b;
-  --st-color-border-strong: #475569;
+  --st-color-text-primary: #efe9de;
+  --st-color-text-secondary: #b8b0a3;
+  --st-color-text-muted: #968f84;
+  --st-color-text-inverse: #141311;
 
-  /* Primary Brand Action */
-  --st-color-primary: #60a5fa;         /* Contrast 7.02:1 on #0f172a */
-  --st-color-primary-hover: #93c5fd;
-  --st-color-primary-active: #bfdbfe;
-  --st-color-primary-subtle: #172554;
+  --st-color-border: rgba(239, 233, 222, 0.12);
+  --st-color-border-subtle: rgba(239, 233, 222, 0.07);
+  --st-color-border-strong: rgba(239, 233, 222, 0.22);
 
-  /* Keyboard Focus Ring */
-  --st-color-focus-ring: #38bdf8;
-  --st-color-focus-offset: #0f172a;
+  --st-color-primary: #e06d44;
+  --st-color-primary-hover: #ee825a;
+  --st-color-primary-active: #f59976;
+  --st-color-primary-subtle: rgba(224, 109, 68, 0.14);
+  --st-color-primary-border: rgba(224, 109, 68, 0.34);
 
-  /* History State 1: Added (Emerald) */
-  --st-mark-added: #4ade80;            /* Contrast 10.25:1 on #0f172a */
-  --st-mark-added-bg: #064e3b;
-  --st-mark-added-border: #047857;
+  --st-color-focus-ring: #e06d44;
+  --st-color-focus-offset: #141311;
 
-  /* History State 2: Edited (Amber) */
-  --st-mark-edited: #fbbf24;           /* Contrast 10.69:1 on #0f172a */
-  --st-mark-edited-bg: #78350f;
-  --st-mark-edited-border: #b45309;
+  --st-mark-added: #4cc38a;
+  --st-mark-added-bg: rgba(76, 195, 138, 0.14);
+  --st-mark-added-border: rgba(76, 195, 138, 0.34);
 
-  /* History State 3: Removed (Rose) */
-  --st-mark-removed: #f87171;          /* Contrast 6.45:1 on #0f172a */
-  --st-mark-removed-bg: #450a0a;       /* QA fix: Contrast 5.84:1 with #f87171 */
-  --st-mark-removed-border: #b91c1c;
+  --st-mark-edited: #fbbf24;
+  --st-mark-edited-bg: rgba(251, 191, 36, 0.14);
+  --st-mark-edited-border: rgba(251, 191, 36, 0.34);
 
-  /* Error & Warning */
+  --st-mark-removed: #f87171;
+  --st-mark-removed-bg: rgba(248, 113, 113, 0.14);
+  --st-mark-removed-border: rgba(248, 113, 113, 0.34);
+
   --st-color-error-text: #f87171;
-  --st-color-error-bg: #450a0a;
-  --st-color-error-border: #991b1b;
+  --st-color-error-bg: rgba(248, 113, 113, 0.12);
+  --st-color-error-border: rgba(248, 113, 113, 0.32);
 
-  /* Shadows */
-  --st-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --st-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5);
-  --st-shadow-modal: 0 4px 20px rgba(0, 0, 0, 0.7);
+  --st-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --st-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.28);
+  --st-shadow-modal: 0 16px 40px rgba(0, 0, 0, 0.56);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --st-color-bg-canvas: #0f172a;
-    --st-color-bg-subtle: #1e293b;
-    --st-color-bg-surface: #1e293b;
-    --st-color-bg-surface-raised: #334155;
-    --st-color-bg-surface-active: #475569;
+  :root:not([data-theme="light"]):not([data-theme="sepia"]) {
+    --st-color-bg-canvas: #141311;
+    --st-color-bg-subtle: #1b1916;
+    --st-color-bg-surface: rgba(31, 28, 25, 0.86);
+    --st-color-bg-surface-solid: #1f1c19;
+    --st-color-bg-surface-raised: #292521;
+    --st-color-bg-surface-active: #332e29;
+    --st-color-bg-ambient-1: rgba(224, 109, 68, 0.075);
+    --st-color-bg-ambient-2: rgba(170, 163, 152, 0.045);
 
-    --st-color-text-primary: #f8fafc;
-    --st-color-text-secondary: #94a3b8;
-    --st-color-text-muted: #94a3b8;
-    --st-color-text-inverse: #0f172a;
+    --st-glass-bg: rgba(28, 26, 23, 0.78);
+    --st-glass-bg-strong: rgba(36, 33, 29, 0.9);
+    --st-glass-border: rgba(255, 255, 255, 0.09);
 
-    --st-color-border: #334155;
-    --st-color-border-subtle: #1e293b;
-    --st-color-border-strong: #475569;
+    --st-color-text-primary: #efe9de;
+    --st-color-text-secondary: #b8b0a3;
+    --st-color-text-muted: #968f84;
+    --st-color-text-inverse: #141311;
 
-    --st-color-primary: #60a5fa;
-    --st-color-primary-hover: #93c5fd;
-    --st-color-primary-active: #bfdbfe;
-    --st-color-primary-subtle: #172554;
+    --st-color-border: rgba(239, 233, 222, 0.12);
+    --st-color-border-subtle: rgba(239, 233, 222, 0.07);
+    --st-color-border-strong: rgba(239, 233, 222, 0.22);
 
-    --st-color-focus-ring: #38bdf8;
-    --st-color-focus-offset: #0f172a;
+    --st-color-primary: #e06d44;
+    --st-color-primary-hover: #ee825a;
+    --st-color-primary-active: #f59976;
+    --st-color-primary-subtle: rgba(224, 109, 68, 0.14);
+    --st-color-primary-border: rgba(224, 109, 68, 0.34);
 
-    --st-mark-added: #4ade80;
-    --st-mark-added-bg: #064e3b;
-    --st-mark-added-border: #047857;
+    --st-color-focus-ring: #e06d44;
+    --st-color-focus-offset: #141311;
+
+    --st-mark-added: #4cc38a;
+    --st-mark-added-bg: rgba(76, 195, 138, 0.14);
+    --st-mark-added-border: rgba(76, 195, 138, 0.34);
 
     --st-mark-edited: #fbbf24;
-    --st-mark-edited-bg: #78350f;
-    --st-mark-edited-border: #b45309;
+    --st-mark-edited-bg: rgba(251, 191, 36, 0.14);
+    --st-mark-edited-border: rgba(251, 191, 36, 0.34);
 
     --st-mark-removed: #f87171;
-    --st-mark-removed-bg: #450a0a;
-    --st-mark-removed-border: #b91c1c;
+    --st-mark-removed-bg: rgba(248, 113, 113, 0.14);
+    --st-mark-removed-border: rgba(248, 113, 113, 0.34);
 
     --st-color-error-text: #f87171;
-    --st-color-error-bg: #450a0a;
-    --st-color-error-border: #991b1b;
+    --st-color-error-bg: rgba(248, 113, 113, 0.12);
+    --st-color-error-border: rgba(248, 113, 113, 0.32);
 
-    --st-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --st-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5);
-    --st-shadow-modal: 0 4px 20px rgba(0, 0, 0, 0.7);
+    --st-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --st-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.28);
+    --st-shadow-modal: 0 16px 40px rgba(0, 0, 0, 0.56);
   }
 }
 
 /* Typography Scales & Font Stacks */
 :root {
-  --st-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --st-font-mono: ui-monospace, SFMono-Regular, "Cascadia Code", "Liberation Mono", Menlo, Consolas, monospace;
+  --st-font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --st-font-serif: "Newsreader", "Charter", "Georgia", "Liberation Serif", serif;
+  --st-font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", "Liberation Mono", Menlo, Consolas, monospace;
 
-  --st-font-size-xs: 11px;
-  --st-font-size-sm: 12px;
-  --st-font-size-base: 13px;
-  --st-font-size-md: 14px;
-  --st-font-size-lg: 16px;
-  --st-font-size-xl: 18px;
-  --st-font-size-2xl: 22px;
+  --st-font-size-xs: 11.5px;
+  --st-font-size-sm: 12.5px;
+  --st-font-size-base: 14px;
+  --st-font-size-md: 15px;
+  --st-font-size-lg: 17px;
+  --st-font-size-xl: 21px;
+  --st-font-size-2xl: 26px;
 
   --st-font-weight-regular: 400;
   --st-font-weight-medium: 500;
   --st-font-weight-semibold: 600;
   --st-font-weight-bold: 700;
 
-  --st-line-height-tight: 1.25;
-  --st-line-height-normal: 1.45;
-  --st-line-height-relaxed: 1.6;
+  --st-line-height-tight: 1.24;
+  --st-line-height-normal: 1.5;
+  --st-line-height-relaxed: 1.65;
 
-  /* Spacing Scale (4px base) */
+  /* Spacing Scale (4px grid) */
   --st-space-0: 0px;
   --st-space-1: 4px;
   --st-space-2: 8px;
@@ -196,21 +268,26 @@
 
   /* Border Radii */
   --st-radius-none: 0px;
-  --st-radius-sm: 3px;
-  --st-radius-md: 5px;
-  --st-radius-lg: 8px;
+  --st-radius-sm: 6px;
+  --st-radius-md: 8px;
+  --st-radius-lg: 12px;
   --st-radius-full: 9999px;
 
   /* Transitions */
-  --st-transition-fast: 100ms cubic-bezier(0, 0, 0.2, 1);
-  --st-transition-normal: 150ms cubic-bezier(0, 0, 0.2, 1);
+  --st-transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --st-transition-normal: 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Universal Reset & Base Styles */
+/* Universal Reset & Browser Surface Craft */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+::selection {
+  background: var(--st-color-primary-subtle);
+  color: var(--st-color-text-primary);
 }
 
 body {
@@ -219,8 +296,29 @@ body {
   line-height: var(--st-line-height-normal);
   color: var(--st-color-text-primary);
   background-color: var(--st-color-bg-canvas);
+  background-image:
+    radial-gradient(56rem 34rem at 86% 4%, var(--st-color-bg-ambient-1), transparent 68%),
+    radial-gradient(48rem 28rem at 10% 42%, var(--st-color-bg-ambient-2), transparent 72%);
+  caret-color: var(--st-color-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Palette-Matched Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--st-color-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--st-color-border-strong);
+  border-radius: var(--st-radius-full);
 }
 
 /* WCAG 2.2 Focus Visible Invariant */

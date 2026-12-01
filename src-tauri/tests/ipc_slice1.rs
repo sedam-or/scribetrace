@@ -82,9 +82,14 @@ fn import_then_read_round_trips_through_ipc() {
             "allow-read-note",
             "allow-save-note",
             "allow-export-obsidian",
-            "allow-open-external"
+            "allow-open-external",
+            "allow-open-pdf-url",
+            "allow-load-studio-paper",
+            "allow-save-studio-paper",
+            "allow-list-studio-papers",
+            "allow-record-studio-milestone"
         ],
-        "Capabilities allowlist must strictly match the 15 allowed commands"
+        "Capabilities allowlist must strictly match the 20 allowed commands"
     );
 
     // SEC-18: switch_workspace must reject paths not approved by choose_folder.
@@ -190,4 +195,74 @@ fn import_then_read_round_trips_through_ipc() {
     assert_eq!(events[2]["payload"]["pdf_key"], "H3E7BPJW");
     assert_eq!(events[3]["type"], "milestone");
     assert_eq!(events[3]["payload"]["reason"], "import");
+
+    // Studio Workbench persistence + milestone + SSRF-safe PDF URL checks (v0.2.0)
+    assert!(call(
+        "open_pdf_url",
+        serde_json::json!({"url": "http://127.0.0.1/secret.pdf"})
+    )
+    .is_err());
+
+    let studio_payload = serde_json::json!({
+        "state": {
+            "paperId": "doi_10_48550_arxiv_1706_03762",
+            "title": "Attention Is All You Need",
+            "authors": "Vaswani et al.",
+            "year": "2017",
+            "doi": "10.48550/arXiv.1706.03762",
+            "pdfUrl": "https://arxiv.org/pdf/1706.03762.pdf",
+            "sourceLabel": "OpenAlex",
+            "bodyParagraphs": ["The dominant sequence transduction models..."],
+            "highlights": [{
+                "id": "hl_1",
+                "page": 1,
+                "color": "yellow",
+                "quote": "dominant sequence transduction models",
+                "note": "Core claim",
+                "ts": "2026-12-01T00:00:00Z"
+            }],
+            "strokes": [{
+                "id": "stroke_1",
+                "color": "#B54A32",
+                "width": 2.4,
+                "points": [{"x": 10.0, "y": 20.0}, {"x": 45.5, "y": 28.0}]
+            }],
+            "updatedAt": "2026-12-01T00:00:00Z"
+        }
+    });
+    call("save_studio_paper", studio_payload).unwrap();
+
+    let loaded_studio = call(
+        "load_studio_paper",
+        serde_json::json!({"paperId": "doi_10_48550_arxiv_1706_03762"}),
+    )
+    .unwrap();
+    assert_eq!(loaded_studio["title"], "Attention Is All You Need");
+    assert_eq!(loaded_studio["highlights"].as_array().unwrap().len(), 1);
+    assert_eq!(loaded_studio["strokes"].as_array().unwrap().len(), 1);
+
+    let listed_studio = call("list_studio_papers", serde_json::json!({})).unwrap();
+    assert_eq!(listed_studio.as_array().unwrap().len(), 1);
+
+    let studio_report = call(
+        "record_studio_milestone",
+        serde_json::json!({
+            "paperId": "doi_10_48550_arxiv_1706_03762",
+            "doi": "10.48550/arXiv.1706.03762",
+            "label": "First studio pass",
+            "marks": [{
+                "key": "st_hl_1",
+                "kind": "highlight",
+                "text": "dominant sequence transduction models",
+                "comment": "Core claim",
+                "color": "#ffd400",
+                "page_index": 1,
+                "added": "2026-12-01T00:00:00Z",
+                "modified": null
+            }]
+        }),
+    )
+    .unwrap();
+    assert_eq!(studio_report["imported"], 1);
+    assert!(studio_report["milestone"].is_string());
 }

@@ -5,18 +5,20 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use scribetrace_core::adapters::{
-    export_to_obsidian, read_paper_note, save_paper_note, FsDeviceStore, FsHistoryStore,
-    ObsidianExportReport, SystemClock, UuidGenerator, ZoteroHttp,
+    delete_studio_paper, export_to_obsidian, list_studio_papers as core_list_studio_papers,
+    read_paper_note, read_studio_paper, save_paper_note,
+    save_studio_paper as core_save_studio_paper, FsDeviceStore, FsHistoryStore,
+    ObsidianExportReport, StudioPaperState, SystemClock, UuidGenerator, ZoteroHttp,
 };
 use scribetrace_core::application::{
     build_external_uri, diff_milestones, effective_paper_metadata, is_allowed_external_uri,
     list_milestones as app_list_milestones, AppError, DeviceStore, ExternalLinkError,
     ExternalTarget, ForgetPaper, HistoryStore, ImportMarks, ImportReport, PaperItem,
-    RenameMilestone, SourceError, SourceErrorCode, StoreError, ZoteroSource,
+    RecordStudioMilestone, RenameMilestone, SourceError, SourceErrorCode, StoreError, ZoteroSource,
 };
 use scribetrace_core::domain::{
-    cut_of, marks_at_cut, DomainError, Event, EventBody, Milestone, MilestoneDiff, PaperId,
-    PaperMetadataPayload,
+    cut_of, marks_at_cut, DeviceId, DomainError, Event, EventBody, Mark, Milestone, MilestoneDiff,
+    PaperId, PaperMetadataPayload,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Runtime;
@@ -393,6 +395,45 @@ pub fn list_zotero_papers(
     Ok(papers)
 }
 
+fn open_device_for_paper(
+    session: &Session,
+    store: &FsHistoryStore,
+    paper: &PaperId,
+) -> Result<(FsDeviceStore, DeviceId), CommandError> {
+    let app_dir = session
+        .app_storage_dir
+        .clone()
+        .unwrap_or_else(FsDeviceStore::default_app_dir);
+    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
+    let current_id = dev_store
+        .get_or_create_device_id()
+        .map_err(CommandError::from)?;
+    let scan = store
+        .inspect_device_file(paper, &current_id)
+        .map_err(CommandError::from)?;
+    let device = dev_store
+        .ensure_safe_device(paper, scan.last_event.as_ref())
+        .map_err(CommandError::from)?;
+    Ok((dev_store, device))
+}
+
+fn sync_device_head(
+    dev_store: &mut FsDeviceStore,
+    store: &FsHistoryStore,
+    paper: &PaperId,
+    device: &DeviceId,
+) -> Result<(), CommandError> {
+    let scan_after = store
+        .inspect_device_file(paper, device)
+        .map_err(CommandError::from)?;
+    if let Some(last_ev) = scan_after.last_event {
+        dev_store
+            .record_last_event(paper, last_ev.id)
+            .map_err(CommandError::from)?;
+    }
+    Ok(())
+}
+
 /// Imports the marks of one paper from Zotero. Runs only when the user clicks.
 #[tauri::command]
 pub fn import_marks(
@@ -408,22 +449,8 @@ pub fn import_marks(
         .attachment_key
         .ok_or_else(|| CommandError::new(SourceErrorCode::NoPdf))?;
 
-    let app_dir = session
-        .app_storage_dir
-        .clone()
-        .unwrap_or_else(FsDeviceStore::default_app_dir);
-    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
     let store = FsHistoryStore::new(&workspace);
-
-    let current_id = dev_store
-        .get_or_create_device_id()
-        .map_err(CommandError::from)?;
-    let scan = store
-        .inspect_device_file(&paper, &current_id)
-        .map_err(CommandError::from)?;
-    let device = dev_store
-        .ensure_safe_device(&paper, scan.last_event.as_ref())
-        .map_err(CommandError::from)?;
+    let (mut dev_store, device) = open_device_for_paper(&session, &store, &paper)?;
 
     let zotero = ZoteroHttp::new(session.zotero_port);
     let report = ImportMarks::new(
@@ -436,14 +463,7 @@ pub fn import_marks(
     .run_with_metadata(&paper, &attachment_key, source.metadata)
     .map_err(CommandError::from)?;
 
-    let scan_after = store
-        .inspect_device_file(&paper, &device)
-        .map_err(CommandError::from)?;
-    if let Some(last_ev) = scan_after.last_event {
-        dev_store
-            .record_last_event(&paper, last_ev.id)
-            .map_err(CommandError::from)?;
-    }
+    sync_device_head(&mut dev_store, &store, &paper, &device)?;
 
     Ok(report)
 }
@@ -504,6 +524,71 @@ pub async fn open_external<R: Runtime>(
 
     app.opener()
         .open_url(uri, None::<&str>)
+        .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
+    Ok(ExternalOpenOutcome::Opened)
+}
+
+/// Validates that a resolved DOI/PDF link is a safe public HTTPS destination (no loopback/private hosts,
+/// no userinfo, no control characters, and no path traversal).
+fn is_safe_public_https_url(uri: &str) -> bool {
+    let Some(rest) = uri.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.is_empty()
+        || rest
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'\\' | b'<' | b'>' | b'"'))
+    {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.is_empty()
+        || !host.contains('.')
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host.starts_with("169.254.")
+        || host == "0.0.0.0"
+        || host.starts_with('[')
+    {
+        return false;
+    }
+    if let Some(second_octet) = host
+        .strip_prefix("172.")
+        .and_then(|tail| tail.split('.').next())
+        .and_then(|o| o.parse::<u8>().ok())
+    {
+        if (16..=31).contains(&second_octet) {
+            return false;
+        }
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    !path.split('/').skip(1).any(|seg| seg == ".." || seg == ".")
+}
+
+/// Opens a validated public HTTPS PDF/DOI link directly in the OS browser or PDF handler.
+#[tauri::command]
+pub async fn open_pdf_url<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    url: String,
+) -> Result<ExternalOpenOutcome, CommandError> {
+    if !is_safe_public_https_url(&url) {
+        return Err(CommandError::new(SourceErrorCode::BadAnswer));
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
         .map_err(|_| CommandError::new(SourceErrorCode::Internal))?;
     Ok(ExternalOpenOutcome::Opened)
 }
@@ -604,6 +689,36 @@ mod external_link_tests {
         let _ = std::fs::remove_dir_all(&dir_a);
         let _ = std::fs::remove_dir_all(&dir_b);
     }
+
+    #[test]
+    fn public_pdf_url_guard_allows_https_pdfs_and_refuses_unsafe_targets() {
+        assert!(is_safe_public_https_url(
+            "https://arxiv.org/pdf/1706.03762.pdf"
+        ));
+        assert!(is_safe_public_https_url(
+            "https://openaccess.thecvf.com/content_cvpr_2016/papers/He_paper.pdf"
+        ));
+        assert!(is_safe_public_https_url(
+            "https://doi.org/10.1109/CVPR.2016.90"
+        ));
+
+        for bad in [
+            "http://arxiv.org/pdf/1706.03762.pdf",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "https://127.0.0.1/paper.pdf",
+            "https://localhost/paper.pdf",
+            "https://localhost./paper.pdf",
+            "https://10.0.0.1/paper.pdf",
+            "https://192.168.1.5/paper.pdf",
+            "https://172.16.0.2/paper.pdf",
+            "https://user@arxiv.org/pdf/1706.03762.pdf",
+            "https://arxiv.org/pdf/../secret.pdf",
+            "https://arxiv.org/pdf/1706.03762.pdf bad",
+        ] {
+            assert!(!is_safe_public_https_url(bad), "must reject {bad}");
+        }
+    }
 }
 
 /// Reads the history of one paper across all devices.
@@ -655,27 +770,16 @@ pub fn rename_milestone(
 ) -> Result<bool, CommandError> {
     let workspace = session.workspace()?;
     let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
-    let app_dir = session
-        .app_storage_dir
-        .clone()
-        .unwrap_or_else(FsDeviceStore::default_app_dir);
-    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
     let store = FsHistoryStore::new(workspace);
-    let current_id = dev_store
-        .get_or_create_device_id()
-        .map_err(CommandError::from)?;
-    let scan = store
-        .inspect_device_file(&paper, &current_id)
-        .map_err(CommandError::from)?;
-    let device = dev_store
-        .ensure_safe_device(&paper, scan.last_event.as_ref())
-        .map_err(CommandError::from)?;
-    RenameMilestone::new(&store, &SystemClock, &UuidGenerator, device)
+    let (mut dev_store, device) = open_device_for_paper(&session, &store, &paper)?;
+    let renamed = RenameMilestone::new(&store, &SystemClock, &UuidGenerator, device.clone())
         .run(&paper, &milestone_id, label)
-        .map_err(CommandError::from)
+        .map_err(CommandError::from)?;
+    sync_device_head(&mut dev_store, &store, &paper, &device)?;
+    Ok(renamed)
 }
 
-/// Erases a paper's local history files and writes a purge event across devices (R-16).
+/// Erases a paper's local history and studio files, and writes a purge event across devices (R-16).
 #[tauri::command]
 pub fn forget_paper(
     session: tauri::State<'_, Session>,
@@ -683,24 +787,64 @@ pub fn forget_paper(
 ) -> Result<usize, CommandError> {
     let workspace = session.workspace()?;
     let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
-    let app_dir = session
-        .app_storage_dir
-        .clone()
-        .unwrap_or_else(FsDeviceStore::default_app_dir);
-    let mut dev_store = FsDeviceStore::new(app_dir).map_err(CommandError::from)?;
-    let store = FsHistoryStore::new(workspace);
-    let current_id = dev_store
-        .get_or_create_device_id()
-        .map_err(CommandError::from)?;
-    let scan = store
-        .inspect_device_file(&paper, &current_id)
-        .map_err(CommandError::from)?;
-    let device = dev_store
-        .ensure_safe_device(&paper, scan.last_event.as_ref())
-        .map_err(CommandError::from)?;
-    ForgetPaper::new(&store, &SystemClock, &UuidGenerator, device)
+    let store = FsHistoryStore::new(&workspace);
+    let (mut dev_store, device) = open_device_for_paper(&session, &store, &paper)?;
+    let studio_removed = delete_studio_paper(&workspace, &paper).map_err(CommandError::from)?;
+    let history_removed = ForgetPaper::new(&store, &SystemClock, &UuidGenerator, device.clone())
         .run(&paper)
-        .map_err(CommandError::from)
+        .map_err(CommandError::from)?;
+    sync_device_head(&mut dev_store, &store, &paper, &device)?;
+    Ok(history_removed + studio_removed)
+}
+
+/// Loads persisted Paper Studio annotations and ink strokes for `paper_id` inside the active workspace.
+#[tauri::command]
+pub fn load_studio_paper(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<Option<StudioPaperState>, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    read_studio_paper(&workspace, &paper).map_err(CommandError::from)
+}
+
+/// Saves interactive Paper Studio state inside `<workspace>/.scribetrace/studio/` (FR-09).
+#[tauri::command]
+pub fn save_studio_paper(
+    session: tauri::State<'_, Session>,
+    state: StudioPaperState,
+) -> Result<(), CommandError> {
+    let workspace = session.workspace()?;
+    core_save_studio_paper(&workspace, &state).map_err(CommandError::from)
+}
+
+/// Lists all persisted Paper Studio papers inside the active workspace (FR-12).
+#[tauri::command]
+pub fn list_studio_papers(
+    session: tauri::State<'_, Session>,
+) -> Result<Vec<StudioPaperState>, CommandError> {
+    let workspace = session.workspace()?;
+    core_list_studio_papers(&workspace).map_err(CommandError::from)
+}
+
+/// Records native highlights / ink strokes and appends a manual Milestone to immutable `.jsonl` history (FR-13).
+#[tauri::command]
+pub fn record_studio_milestone(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    doi: Option<String>,
+    label: Option<String>,
+    marks: Vec<Mark>,
+) -> Result<ImportReport, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(workspace);
+    let (mut dev_store, device) = open_device_for_paper(&session, &store, &paper)?;
+    let report = RecordStudioMilestone::new(&store, &SystemClock, &UuidGenerator, device.clone())
+        .run(&paper, doi.as_deref(), label, marks)
+        .map_err(CommandError::from)?;
+    sync_device_head(&mut dev_store, &store, &paper, &device)?;
+    Ok(report)
 }
 
 /// Reads the plain Markdown note for `paper_id` in the active workspace (R-14).

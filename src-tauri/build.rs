@@ -16,6 +16,11 @@ fn main() {
         "save_note",
         "export_obsidian",
         "open_external",
+        "open_pdf_url",
+        "load_studio_paper",
+        "save_studio_paper",
+        "list_studio_papers",
+        "record_studio_milestone",
     ]);
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
     {

@@ -56,24 +56,27 @@ export function PaperListRow({
       className={`st-list-row ${active ? "active" : ""} ${className}`.trim()}
       aria-label={`${title}${metaString ? `, ${metaString}` : ""}, ${marksCount} marks`}
     >
-      <div className="st-list-info">
+      <div className="st-list-top">
         <span className="st-list-title">{title}</span>
-        <span className="st-list-meta">
-          {metaString && <span>{metaString}</span>}
-          {statusText && (
-            <span title={t("papers.no_marks.help")}>· {statusText}</span>
-          )}
-        </span>
+        {metaString && <span className="st-list-meta">{metaString}</span>}
       </div>
 
-      <div className="st-list-actions">
-        <span className="st-list-badge">
-          {marksCount} {marksCount === 1 ? "mark" : "marks"}
-        </span>
+      <div className="st-list-footer">
+        <div className="st-list-pills">
+          <span className={`st-list-badge ${marksCount > 0 ? "has-marks" : ""}`.trim()}>
+            {marksCount} {marksCount === 1 ? "mark" : "marks"}
+          </span>
+          {statusText && (
+            <span className="st-list-status" title={t("papers.no_marks.help")}>
+              {statusText}
+            </span>
+          )}
+        </div>
         {onRefresh && (
           <Button
             size="small"
-            variant="secondary"
+            variant="ghost"
+            className="st-list-refresh-btn"
             onClick={handleRefreshClick}
             aria-label={`Refresh marks for ${title}`}
           >

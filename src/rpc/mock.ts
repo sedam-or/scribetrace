@@ -7,6 +7,7 @@ import {
   type ExternalOpenOutcome,
   type PaperItem,
   type PaperLinkRequest,
+  type StudioPaperState,
   type WorkspaceInfo,
   type ZoteroErrorCode,
   ZoteroError,
@@ -248,6 +249,118 @@ function diffNoteLines(before: string | null, after: string | null): MilestoneDi
 
 export const SAMPLE_WORKSPACE_PATH = "sample://scribetrace-demo";
 
+function anchoredHighlight(
+  paragraphs: string[],
+  id: string,
+  page: number,
+  color: string,
+  paragraphIndex: number,
+  quote: string,
+  note: string,
+  ts: string,
+) {
+  const idx = paragraphs[paragraphIndex]?.indexOf(quote) ?? -1;
+  return {
+    id,
+    page,
+    color,
+    quote,
+    note,
+    ts,
+    paragraphIndex,
+    startOffset: idx >= 0 ? idx : null,
+    endOffset: idx >= 0 ? idx + quote.length : null,
+  };
+}
+
+const ATTENTION_PARAGRAPHS = [
+  "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. The best performing models also connect the encoder and decoder through an attention mechanism.",
+  "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.",
+  "Self-attention connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions.",
+];
+
+const RESNET_PARAGRAPHS = [
+  "Deeper neural networks are more difficult to train. We present a residual learning framework to ease the training of networks that are substantially deeper than those used previously.",
+  "We explicitly reformulate the layers as learning residual functions with reference to the layer inputs, instead of learning unreferenced functions. We provide comprehensive empirical evidence showing that these residual networks are easier to optimize and can gain accuracy from considerably increased depth.",
+];
+
+export const SAMPLE_STUDIO_PAPERS: Readonly<Record<string, StudioPaperState>> = {
+  z_6WG6QNHB: {
+    paperId: "z_6WG6QNHB",
+    title: "Attention Is All You Need",
+    authors: "Vaswani et al.",
+    year: "2017",
+    doi: "10.48550/arXiv.1706.03762",
+    pdfUrl: "https://arxiv.org/pdf/1706.03762.pdf",
+    sourceLabel: "arXiv Direct PDF",
+    bodyParagraphs: ATTENTION_PARAGRAPHS,
+    highlights: [
+      anchoredHighlight(
+        ATTENTION_PARAGRAPHS,
+        "hl_sample_1",
+        1,
+        "yellow",
+        1,
+        "dispensing with recurrence and convolutions entirely",
+        "Core architectural claim — pure attention removes sequential bottlenecks.",
+        "2026-10-08T14:30:00Z",
+      ),
+      anchoredHighlight(
+        ATTENTION_PARAGRAPHS,
+        "hl_sample_2",
+        2,
+        "green",
+        2,
+        "constant number of sequentially executed operations",
+        "Compare path length complexity vs RNN O(n) and conv O(log_k n).",
+        "2026-10-14T16:15:00Z",
+      ),
+    ],
+    strokes: [],
+    updatedAt: "2026-11-01T10:05:00Z",
+  },
+  z_KBPLWQT5: {
+    paperId: "z_KBPLWQT5",
+    title: "Deep Residual Learning for Image Recognition",
+    authors: "He et al.",
+    year: "2016",
+    doi: "10.1109/CVPR.2016.90",
+    pdfUrl: "https://openaccess.thecvf.com/content_cvpr_2016/papers/He_Deep_Residual_Learning_CVPR_2016_paper.pdf",
+    sourceLabel: "CVF Open Access PDF",
+    bodyParagraphs: RESNET_PARAGRAPHS,
+    highlights: [
+      anchoredHighlight(
+        RESNET_PARAGRAPHS,
+        "hl_resnet_1",
+        1,
+        "yellow",
+        1,
+        "learning residual functions with reference to the layer inputs",
+        "Skip connections address degradation without extra parameters.",
+        "2026-10-10T09:15:00Z",
+      ),
+    ],
+    strokes: [],
+    updatedAt: "2026-10-10T09:15:00Z",
+  },
+  h_HMIBIMH7: {
+    paperId: "h_HMIBIMH7",
+    title: "Language Models Are Few-Shot Learners",
+    authors: "Brown et al.",
+    year: "2020",
+    doi: null,
+    pdfUrl: null,
+    sourceLabel: "Local Reading Studio",
+    bodyParagraphs: [
+      "Scaling up language models greatly improves task-agnostic, few-shot performance, sometimes even reaching competitiveness with prior state-of-the-art fine-tuning approaches.",
+      "Specifically, we train GPT-3, an autoregressive language model with 175 billion parameters, 10x more than any previous non-sparse language model, and test its performance in the few-shot setting without any gradient updates or fine-tuning.",
+    ],
+    highlights: [],
+    strokes: [],
+    updatedAt: "2026-10-12T11:00:00Z",
+  },
+};
+
 /** Built-in sample workspace used by "Try with Sample Project" (R-36). */
 export function createSampleRpc(): Rpc {
   return createMockRpc(BASE_MILESTONE_MARKS.slice(0, 3), {
@@ -263,6 +376,14 @@ export function createMockRpc(
 ): Rpc {
   const history: HistoryEvent[] = [];
   const notesByPaper = new Map<string, string>();
+  const studioByPaper = new Map<string, StudioPaperState>(
+    Object.entries(SAMPLE_STUDIO_PAPERS).map(([id, state]) => [
+      id,
+      { ...state, bodyParagraphs: [...state.bodyParagraphs], highlights: state.highlights.map((h) => ({ ...h })), strokes: state.strokes.map((s) => ({ ...s, points: [...s.points] })) },
+    ]),
+  );
+  const customMilestonesByPaper = new Map<string, Milestone[]>();
+  const customSnapshots = new Map<string, Mark[]>();
   const renamedLabels = new Map<string, string | null>();
   const purgedPapers = new Set<string>();
   let currentWorkspace: string | null = options.initialWorkspace !== undefined ? options.initialWorkspace : "/mock/workspace";
@@ -331,29 +452,35 @@ export function createMockRpc(
           ? [...FIXTURE_VISIBLE_HISTORY, ...history].sort((left, right) => left.ts.localeCompare(right.ts) || left.seq - right.seq)
           : [...history],
     ),
-    list_milestones: (paperId) => Promise.resolve(
-      purgedPapers.has(paperId)
-        ? []
-        : FIXTURE_MILESTONES.map((milestone) => ({
-            ...milestone,
-            label: renamedLabels.has(milestone.id) ? renamedLabels.get(milestone.id) ?? null : milestone.label,
-            upto: { ...milestone.upto },
-          })),
-    ),
-    milestone_diff: (_paperId, fromId, toId) => {
-      const before = MILESTONE_SNAPSHOTS[fromId];
-      const after = MILESTONE_SNAPSHOTS[toId];
-      if (!before || !after) return Promise.reject(new ZoteroError("milestone_missing"));
-      return Promise.resolve(diffMilestoneMarks(fromId, toId, before, after));
+    list_milestones: (paperId) => {
+      if (purgedPapers.has(paperId)) return Promise.resolve([]);
+      const extra = customMilestonesByPaper.get(paperId) ?? [];
+      return Promise.resolve(
+        [...FIXTURE_MILESTONES, ...extra].map((milestone) => ({
+          ...milestone,
+          label: renamedLabels.has(milestone.id) ? renamedLabels.get(milestone.id) ?? null : milestone.label,
+          upto: { ...milestone.upto },
+        })),
+      );
     },
-    renameMilestone: (_paperId, milestoneId, label) => {
-      if (!FIXTURE_MILESTONES.some((m) => m.id === milestoneId)) return Promise.resolve(false);
+    milestone_diff: (paperId, fromId, toId) => {
+      const baseSnap = MILESTONE_SNAPSHOTS[fromId] ?? customSnapshots.get(`${paperId}:${fromId}`);
+      const nextSnap = MILESTONE_SNAPSHOTS[toId] ?? customSnapshots.get(`${paperId}:${toId}`);
+      if (!baseSnap || !nextSnap) return Promise.reject(new ZoteroError("milestone_missing"));
+      return Promise.resolve(diffMilestoneMarks(fromId, toId, baseSnap, nextSnap));
+    },
+    renameMilestone: (paperId, milestoneId, label) => {
+      const hasFixture = FIXTURE_MILESTONES.some((m) => m.id === milestoneId);
+      const hasCustom = (customMilestonesByPaper.get(paperId) ?? []).some((m) => m.id === milestoneId);
+      if (!hasFixture && !hasCustom) return Promise.resolve(false);
       renamedLabels.set(milestoneId, label);
       return Promise.resolve(true);
     },
     forgetPaper: (paperId) => {
       purgedPapers.add(paperId);
       notesByPaper.delete(paperId);
+      studioByPaper.delete(paperId);
+      customMilestonesByPaper.delete(paperId);
       return Promise.resolve(1);
     },
     readNote: (paperId) => Promise.resolve(notesByPaper.get(paperId) ?? ""),
@@ -369,6 +496,45 @@ export function createMockRpc(
       const availabilityCode = paper.linkAvailability[target === "doi" ? "doi" : target === "pdf" ? "pdf" : "item"];
       if (availabilityCode !== "available") return Promise.reject(new ZoteroError(availabilityCode));
       return Promise.resolve(options.externalOutcome ?? "opened");
+    },
+    openPdfUrl: () => Promise.resolve(options.externalOutcome ?? "opened"),
+    loadStudioPaper: (paperId) => Promise.resolve(studioByPaper.get(paperId) ?? null),
+    saveStudioPaper: (state) => {
+      studioByPaper.set(state.paperId, state);
+      return Promise.resolve();
+    },
+    listStudioPapers: () =>
+      Promise.resolve(
+        Array.from(studioByPaper.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      ),
+    recordStudioMilestone: (paperId, _doi, label, studioMarks) => {
+      purgedPapers.delete(paperId);
+      const existing = customMilestonesByPaper.get(paperId) ?? [];
+      const seqBase = 210 + existing.length * 10 + studioMarks.length;
+      const msId = `studio-ms-${existing.length + 1}`;
+      for (const mark of studioMarks) {
+        history.push({
+          v: 1,
+          id: `studio-ev-${history.length + 1}`,
+          device: "mock-device",
+          seq: history.length + 1,
+          ts: new Date().toISOString(),
+          author: "Me",
+          type: "mark_import",
+          payload: mark,
+        });
+      }
+      const milestone: Milestone = {
+        id: msId,
+        ts: new Date().toISOString(),
+        reason: "manual",
+        label,
+        upto: { "mock-device": seqBase },
+      };
+      existing.push(milestone);
+      customMilestonesByPaper.set(paperId, existing);
+      customSnapshots.set(`${paperId}:${msId}`, studioMarks);
+      return Promise.resolve({ imported: studioMarks.length, milestone: msId });
     },
   };
 }

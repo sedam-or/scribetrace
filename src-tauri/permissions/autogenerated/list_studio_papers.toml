@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-studio-papers"
+description = "Enables the list_studio_papers command without any pre-configured scope."
+commands.allow = ["list_studio_papers"]
+
+[[permission]]
+identifier = "deny-list-studio-papers"
+description = "Denies the list_studio_papers command without any pre-configured scope."
+commands.deny = ["list_studio_papers"]

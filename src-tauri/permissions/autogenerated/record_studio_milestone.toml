@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-record-studio-milestone"
+description = "Enables the record_studio_milestone command without any pre-configured scope."
+commands.allow = ["record_studio_milestone"]
+
+[[permission]]
+identifier = "deny-record-studio-milestone"
+description = "Denies the record_studio_milestone command without any pre-configured scope."
+commands.deny = ["record_studio_milestone"]

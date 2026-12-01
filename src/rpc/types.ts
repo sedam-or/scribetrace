@@ -112,6 +112,46 @@ export interface PaperLinkRequest {
 
 export type ExternalOpenOutcome = "opened" | "cancelled";
 
+export type StudioHighlightColor = "yellow" | "green" | "red";
+
+export interface StudioHighlight {
+  id: string;
+  page: number;
+  color: StudioHighlightColor | string;
+  quote: string;
+  note: string;
+  ts: string;
+  paragraphIndex?: number | null;
+  startOffset?: number | null;
+  endOffset?: number | null;
+}
+
+export interface StudioStrokePoint {
+  x: number;
+  y: number;
+}
+
+export interface StudioStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: StudioStrokePoint[];
+}
+
+export interface StudioPaperState {
+  paperId: string;
+  title: string;
+  authors?: string | null;
+  year?: string | null;
+  doi?: string | null;
+  pdfUrl?: string | null;
+  sourceLabel?: string | null;
+  bodyParagraphs: string[];
+  highlights: StudioHighlight[];
+  strokes: StudioStroke[];
+  updatedAt: string;
+}
+
 export type ZoteroErrorCode =
   | "refused"
   | "forbidden"

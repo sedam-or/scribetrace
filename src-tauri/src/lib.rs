@@ -45,7 +45,12 @@ pub fn register_with_session<R: tauri::Runtime>(
             commands::read_note,
             commands::save_note,
             commands::export_obsidian,
-            commands::open_external
+            commands::open_external,
+            commands::open_pdf_url,
+            commands::load_studio_paper,
+            commands::save_studio_paper,
+            commands::list_studio_papers,
+            commands::record_studio_milestone
         ])
 }
 

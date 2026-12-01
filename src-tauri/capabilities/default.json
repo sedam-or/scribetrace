@@ -18,6 +18,11 @@
     "allow-read-note",
     "allow-save-note",
     "allow-export-obsidian",
-    "allow-open-external"
+    "allow-open-external",
+    "allow-open-pdf-url",
+    "allow-load-studio-paper",
+    "allow-save-studio-paper",
+    "allow-list-studio-papers",
+    "allow-record-studio-milestone"
   ]
 }

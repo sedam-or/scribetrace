@@ -1,75 +1,64 @@
-# ScribeTrace: Requirements (v1.1)
+# ScribeTrace: Functional & Non-Functional Requirements (`v0.2.0` SRS)
 
-**Date:** 2026-11-05 · **Author:** pm · **Status:** draft for the user's review · **Replaces:** v1.0 (F1–F7, wider scope; superseded, see [DECISION-LOG](DECISION-LOG.md))
-**Name:** ScribeTrace (formerly Palimpsest, codename clickme). Trademark databases are **unchecked**; a manual US/EU/WIPO search is needed before any public launch ([NAMING](NAMING.md)). Some linked documents still say "Palimpsest"/`.palimpsest/` until the rename lands; this file uses `.scribetrace/` and CLI `scribetrace-cli` (the app binary is `scribetrace`).
+**Date:** 2026-12-01 · **Version:** `v0.2.0` (Supersedes v1.1 draft scope; preserves full `R-01`–`R-43` lineage)  
+**Standard:** EARS notation + ECC `product-capability` contract · **Traceability:** [SYSTEM-DESIGN.md](SYSTEM-DESIGN.md) · [DESIGN.md](../DESIGN.md) · [SECURITY-REQUIREMENTS.md](SECURITY-REQUIREMENTS.md)
 
-## 1. Scope in one paragraph
-ScribeTrace remembers how your reading of a paper changed. It runs as a **Dual-Track v1.0** product: (A) a cross-platform **Desktop Companion** (macOS, Windows, Linux) beside Zotero and Obsidian with local `.scribetrace/` files and `scribetrace-cli`, and (B) a free client-side **Web Sandbox Viewer** (`src-core` WASM + OPFS + `PDF.js`) where anyone can drop a PDF or paste a DOI/arXiv/OA link (via OpenAlex/Unpaywall + Serverless OA Proxy) to read, highlight, and inspect milestone history without installing anything. **Stage 2 (Standalone Desktop PDF Reader) is frozen**; Phase 2 introduces opt-in paid Cloud features (Managed E2EE Sync, Cloud PDF Vault, Browser Clipper Extension, Lab Collaboration).
+---
 
-Source tags: **U** user decision · **D1/D3/D7/D8** [debate 01](debate/01-proposal.md) / [03](debate/03-decision-memo.md) / [07](debate/07-tech-decision-memo.md) / [08](debate/08-links-and-3-step.md) (with row or part) · **ST** [STRESS-TEST](STRESS-TEST.md). **Cap** = capability row in [ARCHITECTURE §6](ARCHITECTURE.md). **SEC** = [SECURITY-REQUIREMENTS](SECURITY-REQUIREMENTS.md). MoSCoW: **M** must, **S** should, **C** could (all for the stage named).
+## 1. Capability Restatement (`v0.2.0`)
+**For** researchers reading technical papers via DOI, local PDFs, or Zotero 7, **ScribeTrace `v0.2.0`** unifies effortless browser-smooth reading and marking (arbitrary drag-select text highlights, multi-color margin notes, and smooth Bézier freehand ink strokes saved directly to local `.scribetrace/` files) with diachronic milestone diffs, one-click citation formatting, Obsidian export, Zotero sync, and NDA-grade Forget erasure—all inside a responsive tiling-friendly interface with clear onboarding and unambiguous navigation.
 
-## 2. Stage 1 requirements (recorder and history viewer)
+---
 
-| ID | Requirement (EARS) | Pri | User goal | Cap | SEC | Source |
-|---|---|---|---|---|---|---|
-| R-01 | WHEN the user clicks Import for a paper, the system SHALL read that paper's marks, their dates and its page locations from the local Zotero and store them as **read-only copies** that show their origin. | M | See my existing marks without retyping | Import | 8, 33 | U, D3-3 |
-| R-02 | The system SHALL contact Zotero only on a user click, SHALL say on screen when it does, and SHALL start no background process, folder watcher or polling. | M | Trust that nothing is recorded behind my back | Import, Lightness | 1 | D3-9, D7 |
-| R-03 | The system SHALL NOT write to Zotero or read Zotero's database file; IF the local interface does not expose marks and dates, THEN work SHALL pause and return to the user with options. | M | Never damage my Zotero library | Import | 33 | D7-5a, D7 §3.4, ST-02 |
-| R-04 | IF Zotero is not running or its local access is off, THEN the system SHALL show one plain message that names the exact Zotero setting to change, and SHALL NOT retry in the background. | M | Fix the connection myself in a minute | Import | 33 | D3-15, ST-03 |
-| R-05 | WHEN first started, the system SHALL show a three-step setup (switch on Zotero access, choose the project folder, press Connect) with a live "Connected, N papers" check. | M | First mark imported within 5 minutes of install | Import | 1 | D8-B, ST-03 |
-| R-06 | The system SHALL append every import, refresh, note change and forget as an event to **this device's own** history file for that paper, and SHALL NOT rewrite or delete existing lines (except through R-16). | M | Never lose how my reading changed | History | 10 | U, D3 |
-| R-07 | WHEN several machines hold the same project folder, the system SHALL show the union of all device files with the same result in any order, and merging twice SHALL give the same result as once. | M | Work on two computers without conflicts | History | 10 | D7-4, D7-8 |
-| R-08 | The system SHALL create a random device id in per-user application storage (never in the project folder), and IF a history file was changed in a way this device did not write, THEN it SHALL use a new id. | M | Cloned or restored machines do not corrupt history | Clones | 34 | D7-6 |
-| R-09 | IF a history line is invalid or too large, THEN the system SHALL skip it, count it in the window and in `scribetrace-cli check`, and leave all files unchanged. | M | One bad line never hides my history | Corrupt line | 12, 13 | D7, QA-D2 |
-| R-10 | After a crash or forced stop, the system SHALL recover with no malformed history line and at most the last unfinished action lost. | M | Trust it with my thinking | Clones | 13 | QA gate 2 |
-| R-11 | WHEN the user imports or refreshes, the system SHALL create one **milestone**, except when nothing differs from the last one; the user MAY name any milestone ("first skim") and the system SHALL create one when a work session in which notes changed ends. | M | Compare "then" and "now" | Milestones | 10 | D3-4, D3-12 |
-| R-12 | The system SHALL list milestones on a timeline and SHALL list, between any two, the marks added, removed or edited and the changed note text. | M | Answer "what changed since March?" | Milestones | 8 | D3-5, U |
-| R-13 | WHEN the user restores a milestone, the system SHALL show or recreate our copy as of that point by adding a new event, and SHALL leave Zotero and all earlier events untouched. | M | Undo without fear | Milestones | 10 | D3-1 |
-| R-14 | The system SHALL keep notes for a paper as a plain Markdown file plus every saved revision in the history; IF the file was changed outside the app, THEN it SHALL keep that text as a new revision when the paper is opened (last writer wins, both kept). | M | Notes I can read without the app | Notes | 7, 9 | D7-5, D3 |
-| R-15 | WHEN the user copies a mark as a quote, the system SHALL produce text with the paper's citation key (or, when none is available, author, year and title) and a link back to the exact page in Zotero, and SHALL ask for confirmation before opening any web or Zotero link. | M | Paste a ready quote into my writing | Notes | 8, 23, 24 | D3 feat. 3 |
-| R-16 | WHEN the user confirms "Forget this paper's history", the system SHALL delete that paper's history files on this machine and add a purge event that hides earlier events from every device; it SHALL warn plainly that copies in sync services or Git may remain, and SHALL show other machines a banner offering to delete the hidden files. | M | Erase a confidential review's trail | Forget | 11 | D3-10, D7-1, U |
-| R-17 | WHEN the user clicks Export to Obsidian, the system SHALL write only into a marked subfolder of a folder the user chose, and SHALL overwrite only files it generated that the user has not edited. | M | Get my notes into my vault safely | Obsidian | 18, 36 | D3-6, D7 |
-| R-18 | The system SHALL document the file format with schema and sample files as **unstable v0**, and SHALL ship a small command-line tool, `scribetrace-cli`, that checks and reads the files with the same code as the app. | M | Own my data; scripts can read it | Open format | 8, 12, 14, 21 | U, D3-7 |
-| R-19 | The system SHALL NOT modify source papers, Zotero files or any file outside the project folder, the chosen export folder and its own app storage. | M | My originals stay untouched | Import | 17, 20 | U, QA gate 1 |
-| R-20 | The system SHALL show all text from files, Zotero and Markdown as inert text, never as executable markup. | M | A shared folder cannot attack me | Notes, Corrupt line | 2, 7, 8, 9 | D7 |
-| R-21 | The default author label SHALL be "Me"; nothing from the computer or its user name SHALL be written into the files. | M | Share a folder without leaking my identity | History | 35 | D7-7 |
-| R-22 | WHEN the user clicks "Check for updates", the system SHALL show the installed version and open the fixed release page in the default browser, and SHALL make no request itself. | S | Know when a fix exists | Lightness | 28 | D7-3, U |
-| R-23 | The system SHALL meet the lightness and journey targets in §4, each published only after the prototype measures it. | M | A light, fast tool | Lightness | 1, 2 | D8-C, U |
-| R-35 | WHEN the user asks to open a paper's DOI page, its PDF in Zotero or its item in Zotero, THEN the system SHALL build the link only from that paper's stored DOI or Zotero item key. For external `https://` / DOI links, the system SHALL show the complete destination URI in a native confirmation dialog before opening through the OS default handler; for local `zotero://` links, the system MAY offer a "Don't ask again for local Zotero links" opt-out after the first confirmation. | M | Read the paper's source without friction | Open paper | 23, 24 | #30, THREAT-5.2 |
-| R-36 | WHEN the user opens the Desktop or Web app without a configured Zotero/folder, the system SHALL offer a 1-click "Try with Sample Project" mode using bundled sample papers/milestones (`spec/sample-project/`) so timeline diff and quote export can be explored in < 10 s. | M | Instant Day-1 understanding without setup | Onboarding | 2 | v2.0 Plan |
-| R-37 | WHEN the Desktop app window gains focus and Zotero local access is configured, the system MAY perform a single non-blocking check to `127.0.0.1:23119` (no background daemon or timer polling) and prompt the user if new annotations are available to record as a milestone. | S | Never miss recording a reading session | Import | 1 | v2.0 Plan |
-| R-38 | The Desktop importer SHALL support filtering/searching Zotero papers by title, collection, tag, and "Recently Annotated", and quote copy (`R-15`) SHALL support selectable presets (Obsidian Callout, Pandoc `[@key, p. X]`, Plain Quote) plus Markdown Milestone Diff summary export. | S | Fast Day-1 Zotero→Obsidian workflow | Import, Notes | 8 | v2.0 Plan |
+## 2. Functional Requirements (`FR`)
 
-## 2B. v1.0 Track B requirements (Web Sandbox Viewer — Client-Side Free)
-| ID | Requirement (EARS) | Pri | User goal | Cap | SEC | Source |
-|---|---|---|---|---|---|---|
-| R-40 | WHEN a user drops a local PDF in the Web Sandbox, the system SHALL render it in an isolated `PDF.js` worker, compute a content fingerprint (`PDF fingerprint`), and persist marks/milestones in browser local storage (OPFS/IndexedDB) or user-granted local directory with `.scribetrace/` export. | M | Read & trace PDFs in browser with zero install & zero server cost | Web Viewer | 5, 19 | v2.0 Plan |
-| R-41 | WHEN a user pastes a journal URL, DOI, or arXiv link in the Web Sandbox, the system SHALL resolve metadata and legal Open-Access PDF URLs via OpenAlex/Unpaywall/arXiv APIs and fetch CORS-restricted OA PDFs strictly through a Serverless OA Proxy (enforcing an OA domain allowlist, file size cap, and anti-SSRF rules; never bypassing paywalls). | M | Open paper from a link directly in the browser | Web Link | 1, 8 | v2.0 Plan |
-| R-42 | IF a pasted DOI/URL is closed-access (no legal OA PDF), THEN the Web Sandbox SHALL display paper metadata, abstract, and a "Drop PDF here to unlock & trace" prompt. | M | Graceful fallback for paywalled papers | Web Link | 8 | v2.0 Plan |
-| R-43 | In the Web Sandbox `PDF.js` viewer, the user SHALL be able to highlight text, capture rectangular area/figure snapshots for Markdown export, and switch dense multi-column text to reflowable reading mode. | S | Comfortable browser reading and formula/figure quoting | Web Viewer | 5, 7 | v2.0 Plan |
+### 2.1 Onboarding & Multi-Entry Launch
+| ID | Requirement (EARS) | Priority | Maps Legacy | Verification |
+| --- | --- | --- | --- | --- |
+| **FR-01** | WHEN ScribeTrace launches with no active library loaded, the system SHALL present a plain-language onboarding view stating what the app does in 1 sentence plus a 3-step summary (`1. Open Paper → 2. Highlight & Ink → 3. Save History`). | Must | `R-36` | UI test + E2E (`setup-view`) |
+| **FR-02** | ON the first screen (`setup-view`), the user SHALL be able to paste a DOI / arXiv URL or load a local `.pdf` immediately—or click 1-click **Try Sample Paper**—without being blocked by Zotero setup. | Must | `R-36`, `R-41` | UI test |
+| **FR-03** | ON the same setup surface (and accessible anytime via **Back to setup** / **Zotero Setup**), the system SHALL provide the 3-step local Zotero 7 + `.scribetrace/` workspace folder configuration cards (`setup-step-1..3`). | Must | `R-05` | `e2e/test_walking_skeleton.mjs`, UI test |
 
-## 3. Frozen / Phase 2+ (Cloud & Deferred Items)
-- **Frozen (Desktop Stage 2 Reader `R-30`–`R-33`):** Standalone desktop PDF reader is frozen; desktop uses Zotero 7, while browser reading uses Web Sandbox `PDF.js`.
-- **Phase 2 (Paid Cloud Layer, Opt-In):** Managed E2EE Sync (`R-50`), Cloud PDF Vault Storage, Browser Clipper Extension for institutional/EZproxy PDFs, Shareable Read-Only Milestone Links, and Lab/Team Collaboration.
-- **Later (`R-34`):** W3C JSON-LD export, EPUB/HTML, hosted/BYOK citation-grounded AI synthesis.
+### 2.2 Direct DOI-to-PDF Resolution & Viewing
+| ID | Requirement (EARS) | Priority | Maps Legacy | Verification |
+| --- | --- | --- | --- | --- |
+| **FR-04** | WHEN a user opens a paper by DOI (`10.48550/arXiv.*` or publisher DOI) or clicks **Open PDF**, the system SHALL resolve the direct `.pdf` URL (`https://arxiv.org/pdf/<id>.pdf` or OpenAlex OA `best_oa_location.pdf_url` / `primary_location.pdf_url`) before falling back to `https://doi.org/<doi>`. | Must | `R-35`, `R-41` | Unit test (`quotes/oa` tests) |
+| **FR-05** | WHEN opening a resolved public HTTPS PDF URL in Desktop mode, the Tauri backend SHALL validate the URL with `is_safe_public_https_url` (HTTPS only, public host, no credentials/traversal/control bytes) and dispatch it directly via the OS handler or preview it inside the built-in Reader Workbench. | Must | SEC-23/24 | Rust unit tests (`commands.rs`) |
+| **FR-06** | WHEN opening a local `.pdf` file via file picker, the system SHALL compute a `sha256` content fingerprint (`h_<16hex>`), render the document in the Reader Workbench `<object type="application/pdf">`, and attach its workspace annotation panel alongside the viewer. | Must | `R-40` | UI test |
 
-## 4. Success metrics: journey and lightness (targets, to be measured in the prototype)
+### 2.3 Interactive Highlighting, Freehand Ink & Auto-Save Studio
+| ID | Requirement (EARS) | Priority | Maps Legacy | Verification |
+| --- | --- | --- | --- | --- |
+| **FR-07** | IN the Paper / Reading Workbench, the user SHALL be able to select arbitrary words or phrases via native browser pointer drag-selection (`window.getSelection()`) without sentence-level lock-in. | Must | `R-43` | UI logic + prototype verified |
+| **FR-08** | WHEN text is selected (or an existing highlight is clicked), the system SHALL open a high-contrast floating popover anchored cleanly inside the viewport with 3 color swatches (Yellow, Green, Red), **`+ Note`**, **`Copy Citation`**, and **`Delete`** (when editing existing marks), preserving the user's text selection cleanly on click (`mousedown.preventDefault`). | Must | `R-15`, `R-43` | UI component test |
+| **FR-09** | WHEN highlights or highlight margin notes are created, recolored, edited, or deleted, the system SHALL update the live visible state immediately and auto-save to `<workspace>/.scribetrace/studio/<paper-id>.json` (or local fallback in Demo/Web mode) with a clear visible save status indicator (`Saved`). | Must | `R-06`, `R-14` | Rust storage test + UI test |
+| **FR-10** | WHEN the user switches to **Freehand Ink (`Coret Bebas`)**, the system SHALL capture smooth pointer paths rendered with quadratic Bézier interpolation across multi-page paper coordinates, supporting 3 ink colors + **Undo** + automatic local persistence. | Must | `mark.kind=ink` | UI component + persistence test |
 
-| Measure | Target | Source |
-|---|---|---|
-| Install, setup, onboarding, everyday use: at most 3 steps each | 12 steps in total | D8-B |
-| First mark imported after install | within 5 min; 4 of 5 unassisted testers | D8-B, ST-03 |
-| Quote pasted into notes | within 10 min of install | D8-B |
-| Refresh of a paper with 200 marks / timeline opens / paper list loads | ≤ 5 s / ≤ 1 s / ≤ 2 s | [ARCH budget](ARCHITECTURE.md) |
-| Installer: Stage 1 / Stage 2 | ≤ 20 MB / ≤ 35 MB | ARCH budget |
-| Idle memory (window open) / with a 200-page PDF (Stage 2) | ≤ 120 MB / ≤ 250 MB | ARCH budget |
-| Cold start to usable window | ≤ 2 s on 4 cores, 8 GB | ARCH budget |
-| Background processes, accounts, telemetry | none, none, none | U, D8-C |
-| Network | only Zotero on this computer, only on click | SEC-1 |
-| Launch blockers (hard stops) | sources byte-identical; no history lost on a crash | QA gates 1–2 |
+### 2.4 Workspace, Library & Navigation Hierarchy
+| ID | Requirement (EARS) | Priority | Maps Legacy | Verification |
+| --- | --- | --- | --- | --- |
+| **FR-11** | EVERY screen deeper than Library/Onboarding SHALL provide an explicit, predictable Back control (`← Library`, `← Back to paper`, `← Setup`, and `← Papers` when sidebar is collapsed or tiled). | Must | Navigation UX | UI tests |
+| **FR-12** | THE application SHALL support multi-workspace creation via OS-dialog-confined selection (`SEC-18`), workspace switching, search filtering across title/authors/DOI, and persistence of locally added DOI/PDF papers inside `<workspace>/.scribetrace/` so they reload across restarts. | Must | `R-05`, `SEC-18` | Rust integration + UI tests |
 
-## 5. Non-goals (explicit)
-Reference management, cloud service, accounts, AI summaries, editing source papers, live web-page capture or history of a changing web page (we version **your marks and quotes**, not the page), our own browser extension, writing back into Zotero, live Obsidian mirror or edits flowing back, collaborative bundle merging, group libraries, an in-app updater, EPUB and HTML (Later), tamper-evidence chain (until asked). Links: save them with Zotero's Connector ([ADR 0013](adr/0013-links-via-zotero-connector.md), D8-A).
+### 2.5 History, Milestones, Export, Zotero & Forget Continuity (`v0.1.0` Parity)
+| ID | Requirement (EARS) | Priority | Maps Legacy | Verification |
+| --- | --- | --- | --- | --- |
+| **FR-13** | USERS SHALL be able to click **Save Milestone** inside the Reader's History tab to append visible studio highlights/ink strokes (`MarkImport`) and write a named `Milestone` event directly to append-only per-device `.scribetrace/papers/<id>/<device>.jsonl`. | Must | `R-06`, `R-11` | Rust use-case test |
+| **FR-14** | IN the Timeline tab, users SHALL be able to inspect all milestones, rename any milestone inline, compare any `(From, To)` pair (`+Added`, `~Edited`, `-Removed`, note diffs), copy a structured Markdown diff summary, and inspect raw JSONL events. | Must | `R-12`, `R-38` | `milestones.test.ts` + UI test |
+| **FR-15** | IN the Markdown & Quotes tab, users SHALL edit per-paper `note.md` with auto/manual save (`R-14`) and copy formatted quotes in **Obsidian Callout**, **Pandoc**, or **Plain** presets (`R-15`, `R-38`). | Must | `R-14`, `R-15` | `v1_features.test.tsx` |
+| **FR-16** | IN the Actions & Source tab, users SHALL access **Import/Refresh from Zotero 7** (`R-01..R-04`), **On-Focus Zotero refresh check** (`R-37`), **Open PDF in Zotero / Show in Zotero / Open DOI page** (`R-35`), **Export to Obsidian** (`R-17`), **Download `.scribetrace.jsonl`**, and **Forget this paper's history** (`R-16`). | Must | `R-01..R-17`, `R-35`, `R-37` | Rust & UI test suites |
 
-## 6. Open points
-Zotero's local interface may not expose marks or dates (Stage 0 check, R-03); citation-key availability is unverified; trademark clearance unchecked. All are tracked in [DECISION-LOG](DECISION-LOG.md) and [STRESS-TEST](STRESS-TEST.md).
+---
+
+## 3. Non-Functional Requirements (`NFR`)
+
+| ID | Category | Measurable Requirement | Target / Threshold | Verification Method |
+| --- | --- | --- | --- | --- |
+| **NFR-01** | **Design & Anti-Slop** | All surfaces SHALL implement the unified Archival Editorial visual world in [DESIGN.md](../DESIGN.md) with single primary CTA discipline and **zero** generic AI-slop (`#1d4ed8` SaaS blue defaults, purple gradients, nested cards, competing primary fills). | **3 themes** (`Light`, `Sepia`, `Dark Ink`) persisted cleanly | Visual inspection + CSS audit |
+| **NFR-02** | **Contrast & Accessibility** | Body copy, controls, muted captions, and floating popovers SHALL satisfy WCAG 2.2 Level AA across all 3 themes, with full keyboard navigation, ARIA roles/labels, visible focus outlines, and `prefers-reduced-motion` support. | **Contrast ≥ 4.5:1** text / ≥ 3.0:1 UI borders; 0 color-only diff states | Contrast verification + `axe`/test assertions |
+| **NFR-03** | **Dynamic Tiling & Responsiveness** | The Tauri window SHALL permit fluid resizing (`resizable: true`, `minWidth: 420`, `minHeight: 500`), offer a keyboard/pointer split-pane resizer (`240px–480px`), collapse cleanly below `760px` into a single-column reading view with slide-over annotation drawer, and produce **zero** horizontal overflow. | Full usability across **420 px – 1440 px+** | Playwright / Resize inspection |
+| **NFR-04** | **Privacy & Local-First Trust** | Zero telemetry, zero user accounts, zero background daemons or `setInterval` polling (`lint-ui-boundaries`), zero edits to source PDFs or Zotero SQLite, and author defaulting to `"Me"`. | **0** unsolicited network connections | `pnpm lint` boundary test |
+| **NFR-05** | **SSRF, Path & XSS Security** | UI never reads filesystem directly (`SEC-18`); external PDF URLs require public HTTPS non-RFC1918/non-loopback validation; annotation quotes/notes render strictly as inert text without `dangerouslySetInnerHTML`/`innerHTML` injection; studio filenames enforce `[A-Za-z0-9_-]{1,128}`. | **0** lint violations; 100% negative security unit tests pass | `cargo test`, `pnpm lint` |
+| **NFR-06** | **Architecture & Dependency Budget** | Preserve clean inward dependencies (`src-core` pure domain/app with zero Tauri/TLS/PDF/notify crates), absent `pdfjs-dist`, bounded direct dependencies, and core test coverage. | **≤ 15 Rust crates, ≤ 6 JS pkgs, ≥ 80% core line cov** | `./tools/check-gates.sh`, `cargo llvm-cov` |
+| **NFR-07** | **Crash Safety & Open Format Compatibility** | `spec/FORMAT.md` v1 line envelope and CLI tools (`scribetrace-cli check` / `export`) SHALL remain 100% compatible with existing files and skip corrupt lines without rewriting existing JSONL lines. | **100%** `spec_vectors` + crash-append tests green | `cargo test -p scribetrace-core` |
+| **NFR-08** | **Copy & Brand Discipline** | User-facing strings SHALL stay plain, honest, calm, without exclamation marks or disallowed marketing claims (`verifiable history`), verified cleanly by `strings.test.ts`. | **0** disallowed terms; 100% `en.json` key coverage | `pnpm test` (`strings.test.ts`) |

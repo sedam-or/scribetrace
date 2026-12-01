@@ -2,11 +2,13 @@ import type {
   ExternalOpenOutcome,
   HistoryEvent,
   ImportReport,
+  Mark,
   Milestone,
   MilestoneDiff,
   ObsidianExportReport,
   PaperItem,
   PaperLinkRequest,
+  StudioPaperState,
   WorkspaceInfo,
 } from "./types.ts";
 
@@ -30,4 +32,14 @@ export interface Rpc {
   saveNote?(paperId: string, content: string): Promise<void>;
   exportObsidian?(paperId: string, title: string): Promise<ObsidianExportReport | null>;
   open_external(request: PaperLinkRequest): Promise<ExternalOpenOutcome>;
+  openPdfUrl?(url: string): Promise<ExternalOpenOutcome>;
+  loadStudioPaper?(paperId: string): Promise<StudioPaperState | null>;
+  saveStudioPaper?(state: StudioPaperState): Promise<void>;
+  listStudioPapers?(): Promise<StudioPaperState[]>;
+  recordStudioMilestone?(
+    paperId: string,
+    doi: string | null,
+    label: string | null,
+    marks: Mark[],
+  ): Promise<ImportReport>;
 }

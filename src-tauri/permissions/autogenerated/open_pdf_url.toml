@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-open-pdf-url"
+description = "Enables the open_pdf_url command without any pre-configured scope."
+commands.allow = ["open_pdf_url"]
+
+[[permission]]
+identifier = "deny-open-pdf-url"
+description = "Denies the open_pdf_url command without any pre-configured scope."
+commands.deny = ["open_pdf_url"]

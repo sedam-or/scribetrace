@@ -3,21 +3,31 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
 import { tauriRpc } from "./rpc/tauri-adapter.ts";
-import { createMockRpc, FIXTURE_PAPERS } from "./rpc/mock.ts";
+import { createMockRpc, createSampleRpc, FIXTURE_PAPERS } from "./rpc/mock.ts";
 import "./main.css";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("missing #root");
 
-const mockPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get("mock") === "1";
-const isWebRoute = typeof window !== "undefined" && (window.location.pathname.startsWith("/app") || new URLSearchParams(window.location.search).get("mode") === "web");
+const params = new URLSearchParams(window.location.search);
+const mockPreview = import.meta.env.DEV && params.get("mock") === "1";
+const hasTauriRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+const isWebRoute =
+  typeof window !== "undefined" &&
+  (window.location.pathname.startsWith("/app") || params.get("mode") === "web");
 const oaProxyUrl = import.meta.env.VITE_OA_PROXY_URL as string | undefined;
 const mockPapers = FIXTURE_PAPERS;
+
+const runtimeRpc = mockPreview
+  ? createMockRpc()
+  : hasTauriRuntime
+    ? tauriRpc
+    : createSampleRpc();
 
 createRoot(root).render(
   <StrictMode>
     <App
-      rpc={mockPreview ? createMockRpc() : tauriRpc}
+      rpc={runtimeRpc}
       initialTrack={isWebRoute ? "web" : "desktop"}
       oaProxyUrl={oaProxyUrl}
       initialSetupState={mockPreview

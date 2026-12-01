@@ -5,6 +5,23 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-02 (Beta Testing — Paper-First Reading & Annotation Studio)
+### Added
+- **Paper-First Onboarding (`SetupView`):** Direct DOI / arXiv / PDF launch entry bar, **Try with Sample Project** instant studio launch (`SAMPLE_STUDIO_PAPERS`), and compact optional 3-step Zotero 7 companion setup cards.
+- **Interactive Reading & Annotation Studio (`PaperStudioView`, `StudioPaperSurface`):**
+  - Native Range-offset browser-smooth drag text selection highlighting (Yellow, Green, Red + inline notes) rendered declaratively without DOM HTML injection.
+  - High-contrast floating selection & highlight edit popover (WCAG-verified across themes) with copy citation and delete controls.
+  - Smooth quadratic-Bézier freehand ink canvas using `0..1000` normalized coordinates that stay aligned across window resizing, with color swatches, stroke width toggle, and undo/clear controls.
+  - Unified 4-tab right inspector (`Marks`, `Notes`, `History`, `Paper & Zotero`) with resizable desktop splitter and narrow-window compact switcher.
+- **Dual-Layer Open Storage (`studio_store` & `RecordStudioMilestone`):** Live Studio sessions persist atomically to `<workspace>/.scribetrace/studio/<paper-id>.json`, while **Save Milestone** appends spec-compliant `MarkImport`, `PaperMetadata`, and `Milestone` events to `<workspace>/.scribetrace/papers/<paper-id>/<device>.jsonl` and syncs `FsDeviceStore` head state.
+- **Direct DOI-to-PDF Opening (`open_pdf_url` + OpenAlex Abstract Reconstruction):** Resolves arXiv (`10.48550/arXiv.*` and `arxiv.org/*`) and OpenAlex open-access DOIs to direct HTTPS `.pdf` URLs (SSRF-hardened host validation in `commands.rs`), embeds local/OA PDF view alongside interactive text mode, and reconstructs OpenAlex `abstract_inverted_index` paragraphs automatically.
+- **Editorial Theme System & Tiling Support:** Curated **Archival Light**, **Parchment Sepia**, **Dark Ink**, and **System** themes (`design/tokens.css`, Burnt Terracotta `#b44318` accent, `Newsreader` + `Inter` + `JetBrains Mono`) paired with dynamic tiling breakpoints down to `420x500`.
+- **Specification & Engineering Documentation:** Added `docs/PRODUCT-BRIEF.md`, `docs/REQUIREMENTS.md` (`FR-01`..`FR-16`, `NFR-01`..`NFR-08`), `docs/SYSTEM-DESIGN.md`, and `DESIGN.md`.
+
+### Changed
+- Deduped Zotero / Studio device resolution & head sync into shared `commands.rs` helpers and hardened `sanitize_studio_state` to scrub BiDi controls and clamp non-finite ink coordinates.
+- Renamed top workspace tabs cleanly to **Library** and **Paper Studio** while maintaining all `v0.1.0` Zotero 7, Obsidian, quote preset, CLI, and Forget controls.
+
 ## [0.1.0] - 2026-12-01 (Alpha Testing)
 ### Added
 - **Multi-Workspace Support (`SEC-18` compliant):** Approved workspace tracking in `Session` (`list_workspaces`, `switch_workspace`), header Workspace Switcher, and `+ Workspace` action.
@@ -29,6 +46,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Decision log now records the pledge (no open core; no account or server), the second-agent review policy and the full-dev roles (decisions o, u, v).
 
-## Release Policy (Pre-1.0 Alpha)
-- Releases begin at `v0.1.0` as pre-releases while alpha testing gathers feedback from researchers on macOS, Windows, and Linux.
+## Release Policy (Pre-1.0 Alpha / Beta)
+- Releases follow semantic pre-1.0 tags (`v0.1.0` Alpha → `v0.2.0` Beta) while stabilizing storage format `spec/FORMAT.md` (`unstable v0`) and UX workflows across macOS, Windows, and Linux.
 - Claims such as installer footprint, cold memory usage, and five-minute onboarding remain targets until measured across all release targets.

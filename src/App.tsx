@@ -1,19 +1,27 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AppShell } from "./components/AppShell.tsx";
 import { Button } from "./components/Button.tsx";
 import { EmptyState } from "./components/EmptyState.tsx";
 import { PaperListRow } from "./components/PaperListRow.tsx";
+import { PaperStudioView } from "./components/PaperStudioView.tsx";
 import { SetupView } from "./components/SetupView.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
-import { PaperPage, type PaperPageError } from "./components/PaperPage.tsx";
+import { PaperPage, type DirectPdfOpenResult, type PaperPageError } from "./components/PaperPage.tsx";
 import { MilestoneTimeline } from "./components/MilestoneTimeline.tsx";
 import { WebSandboxView } from "./components/WebSandboxView.tsx";
 import { importPaper, type ViewState } from "./model.ts";
-import { createSampleRpc, SAMPLE_WORKSPACE_PATH } from "./rpc/mock.ts";
+import { createSampleRpc, SAMPLE_STUDIO_PAPERS, SAMPLE_WORKSPACE_PATH } from "./rpc/mock.ts";
 import type { Rpc } from "./rpc/rpc.ts";
-import { ZoteroError, type PaperItem, type PaperLinkKind, type WorkspaceInfo } from "./rpc/types.ts";
+import {
+  ZoteroError,
+  type PaperItem,
+  type PaperLinkKind,
+  type StudioPaperState,
+  type WorkspaceInfo,
+} from "./rpc/types.ts";
 import { createPaperLinkAdapter } from "./rpc/paper-link-adapter.ts";
+import { resolveDirectPdfUrl, resolvePaperLink } from "./rpc/web-oa-adapter.ts";
 import { setupReducer, type SetupState } from "./setupMachine.ts";
 import { t } from "./strings.ts";
 
@@ -44,6 +52,34 @@ function formatWorkspaceName(ws: WorkspaceInfo): string {
   return segments[segments.length - 1] ?? ws.path;
 }
 
+function buildFallbackStudioState(paper: PaperItem): StudioPaperState {
+  const preseeded = SAMPLE_STUDIO_PAPERS[paper.id];
+  if (preseeded) {
+    return {
+      ...preseeded,
+      bodyParagraphs: [...preseeded.bodyParagraphs],
+      highlights: preseeded.highlights.map((h) => ({ ...h })),
+      strokes: preseeded.strokes.map((s) => ({ ...s, points: [...s.points] })),
+    };
+  }
+  return {
+    paperId: paper.id,
+    title: paper.title,
+    authors: paper.authors ?? null,
+    year: paper.year !== undefined ? String(paper.year) : null,
+    doi: paper.doiDisplay ?? null,
+    pdfUrl: null,
+    sourceLabel: paper.doiDisplay ? "DOI & Zotero Studio" : "Local Reading Studio",
+    bodyParagraphs: [
+      `${paper.title}${paper.authors ? ` — ${paper.authors}` : ""}${paper.year ? ` (${paper.year})` : ""}.`,
+      "Select text anywhere in this reading sheet to highlight it, switch to Draw Ink for margin sketches, or attach your local PDF copy for side-by-side reference.",
+    ],
+    highlights: [],
+    strokes: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export interface AppProps {
   rpc: Rpc;
   initialSetupState?: SetupState;
@@ -64,6 +100,11 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   });
   const [sampleActive, setSampleActive] = useState(false);
   const [track, setTrack] = useState<"desktop" | "web">(initialTrack);
+  const [readerInitialLink, setReaderInitialLink] = useState<string | null>(null);
+  const [readerLocalFile, setReaderLocalFile] = useState<File | null>(null);
+  const [readerFromPaper, setReaderFromPaper] = useState(false);
+  const [readerFromSetup, setReaderFromSetup] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(true);
   const [onFocusNotice, setOnFocusNotice] = useState(false);
   const [pendingFocusPapers, setPendingFocusPapers] = useState<PaperItem[] | null>(null);
   const [paperQuery, setPaperQuery] = useState("");
@@ -71,6 +112,9 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const [historyState, setHistoryState] = useState<ViewState>({ kind: "idle" });
   const [showHistory, setShowHistory] = useState(false);
   const [showAllEvents, setShowAllEvents] = useState(false);
+  const [showStudio, setShowStudio] = useState(false);
+  const [studioState, setStudioState] = useState<StudioPaperState | null>(null);
+  const [studioLocalPdfUrl, setStudioLocalPdfUrl] = useState<string | null>(null);
   const [paperError, setPaperError] = useState<PaperPageError | null>(null);
 
   const activeRpc = sampleActive ? sampleRpc : rpc;
@@ -79,6 +123,12 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const upsertWorkspace = (ws: WorkspaceInfo) => {
     setWorkspaces((prev) => (prev.some((item) => item.path === ws.path) ? prev : [...prev, ws]));
   };
+
+  useEffect(() => {
+    return () => {
+      if (studioLocalPdfUrl) URL.revokeObjectURL(studioLocalPdfUrl);
+    };
+  }, [studioLocalPdfUrl]);
 
   useEffect(() => {
     if (initialSetupState) return;
@@ -123,25 +173,123 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
     return () => window.removeEventListener("focus", onFocus);
   }, [track, sampleActive, setupState, rpc]);
 
-  const handleChooseFolder = async () => {
+  const openUrlWithHostOrBrowser = async (url: string) => {
+    if (rpc.openPdfUrl) {
+      await rpc.openPdfUrl(url);
+      return;
+    }
+    if (typeof window !== "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleOpenDirectPdf = async (paper: PaperItem): Promise<DirectPdfOpenResult | null> => {
+    if (!paper.doiDisplay) return null;
+    setPaperError(null);
+    const resolved = await resolveDirectPdfUrl(paper.doiDisplay);
+    await openUrlWithHostOrBrowser(resolved.url);
+    return { sourceLabel: resolved.sourceLabel, isDirectPdf: resolved.isDirectPdf };
+  };
+
+  const handleOpenStudioForPaper = useCallback(
+    async (paper: PaperItem) => {
+      setSelectedPaperId(paper.id);
+      setShowHistory(false);
+      setShowStudio(true);
+      setPaperError(null);
+
+      let loaded: StudioPaperState | null = null;
+      if (activeRpc.loadStudioPaper) {
+        loaded = await activeRpc.loadStudioPaper(paper.id).catch(() => null);
+      }
+
+      if (!loaded) {
+        loaded = buildFallbackStudioState(paper);
+        if (paper.doiDisplay && !SAMPLE_STUDIO_PAPERS[paper.id]) {
+          try {
+            const resolved = await resolvePaperLink(paper.doiDisplay, oaProxyUrl);
+            loaded = {
+              ...loaded,
+              pdfUrl: resolved.kind === "oa_pdf" ? resolved.pdfUrl : null,
+              sourceLabel: resolved.kind === "oa_pdf" ? resolved.sourceLabel : "DOI Metadata",
+              bodyParagraphs: resolved.bodyParagraphs,
+            };
+          } catch {
+            // Keep graceful local abstract/instructions when offline.
+          }
+        }
+        if (activeRpc.saveStudioPaper) {
+          void activeRpc.saveStudioPaper(loaded).catch(() => {});
+        }
+      }
+
+      setStudioState(loaded);
+    },
+    [activeRpc, oaProxyUrl],
+  );
+
+  const handleUpdateStudioState = useCallback(
+    (next: StudioPaperState) => {
+      setStudioState(next);
+      if (activeRpc.saveStudioPaper) {
+        void activeRpc.saveStudioPaper(next).catch(() => {});
+      }
+    },
+    [activeRpc],
+  );
+
+  const handlePreviewPdfInApp = (paper: PaperItem) => {
+    if (!paper.doiDisplay) return;
+    setReaderInitialLink(paper.doiDisplay);
+    setReaderLocalFile(null);
+    setReaderFromPaper(true);
+    setReaderFromSetup(false);
+    setTrack("web");
+  };
+
+  const handleChooseFolder = async (): Promise<boolean> => {
     try {
       const chosen = await rpc.chooseFolder();
       if (chosen) {
         setSampleActive(false);
-        upsertWorkspace(chosen);
         setShowHistory(false);
         setShowAllEvents(false);
+        setShowStudio(false);
         setPaperError(null);
         setPaperQuery("");
+        setTrack("desktop");
+        upsertWorkspace(chosen);
         setSetupState((prev) =>
           setupReducer(prev, { type: "CHOOSE_FOLDER", workspacePath: chosen.path }),
         );
+        return true;
       }
+      return false;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSetupState((prev) =>
         setupReducer(prev, { type: "CONNECT_ERROR", errorCode: "internal", detail: msg }),
       );
+      return false;
+    }
+  };
+
+  const handleChooseFolderForStudio = async (): Promise<boolean> => {
+    try {
+      const chosen = await rpc.chooseFolder();
+      if (chosen) {
+        setSampleActive(false);
+        upsertWorkspace(chosen);
+        setSetupState((prev) =>
+          prev.kind === "connected"
+            ? { ...prev, workspacePath: chosen.path }
+            : setupReducer(prev, { type: "CHOOSE_FOLDER", workspacePath: chosen.path }),
+        );
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
     }
   };
 
@@ -153,17 +301,25 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
     };
     upsertWorkspace(sampleWs);
     setSampleActive(true);
+    setShowOnboarding(true);
     setShowHistory(false);
     setShowAllEvents(false);
     setPaperError(null);
     setPaperQuery("");
+    setTrack("desktop");
     const papers = await sampleRpc.connectZotero();
     setSetupState({
       kind: "connected",
       workspacePath: SAMPLE_WORKSPACE_PATH,
       papers,
     });
-    setSelectedPaperId(papers[0]?.id ?? null);
+    const first = papers[0];
+    setSelectedPaperId(first?.id ?? null);
+    if (first) {
+      const loaded = (await sampleRpc.loadStudioPaper?.(first.id)) ?? buildFallbackStudioState(first);
+      setStudioState(loaded);
+      setShowStudio(true);
+    }
   };
 
   const handleSwitchWorkspace = async (path: string) => {
@@ -176,8 +332,10 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
       setSampleActive(false);
       setShowHistory(false);
       setShowAllEvents(false);
+      setShowStudio(false);
       setPaperError(null);
       setPaperQuery("");
+      setTrack("desktop");
       setSetupState((prev) =>
         prev.kind === "connected"
           ? { ...prev, workspacePath: switched.path }
@@ -225,7 +383,20 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   };
 
   const handleBackToSetup = () => {
-    setSetupState((prev) => setupReducer(prev, { type: "BACK_TO_SETUP" }));
+    setSampleActive(false);
+    setShowHistory(false);
+    setShowAllEvents(false);
+    setShowStudio(false);
+    setPaperError(null);
+    setTrack("desktop");
+    setSetupState((prev) => {
+      if (prev.kind === "connected") {
+        return prev.workspacePath === SAMPLE_WORKSPACE_PATH
+          ? { kind: "unconfigured" }
+          : { kind: "folder_chosen", workspacePath: prev.workspacePath };
+      }
+      return setupReducer(prev, { type: "BACK_TO_SETUP" });
+    });
   };
 
   const handleImport = (paperId: string) => {
@@ -236,6 +407,13 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
 
   const handleOpenExternal = async (paperId: string, kind: PaperLinkKind) => {
     setPaperError(null);
+    if (sampleActive && kind === "doi") {
+      const paper = papers.find((p) => p.id === paperId);
+      if (paper?.doiDisplay) {
+        await handleOpenDirectPdf(paper);
+        return "opened";
+      }
+    }
     try {
       return await paperLinks.openExternal(paperId, kind);
     } catch (e) {
@@ -246,6 +424,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
 
   const handleShowHistory = (paperId: string) => {
     setSelectedPaperId(paperId);
+    setShowStudio(false);
     setShowHistory(true);
     setShowAllEvents(false);
   };
@@ -279,18 +458,27 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const activePaperId = selectedPaperId ?? filteredPapers[0]?.id ?? papers[0]?.id ?? null;
   const activePaper = papers.find((paper) => paper.id === activePaperId) ?? null;
   const activeWorkspacePath = setupState.kind !== "unconfigured" ? setupState.workspacePath : "";
-  const importUnavailableReason = activePaper?.linkAvailability.pdf === "no_pdf"
-    ? t("paper.missing.no_pdf")
-    : activePaper?.linkAvailability.pdf === "no_zotero_key"
-      ? t("paper.missing.no_zotero_key")
-      : null;
 
   const navContent = isConnected ? (
     <>
-      <div className="st-nav-status" data-testid="connected-status">
-        {papers.length === 1
-          ? t("setup.connected.one")
-          : t("setup.connected", { count: papers.length })}
+      <div className="st-nav-status-row" data-testid="connected-status">
+        <span className="st-nav-status-text">
+          {papers.length === 1
+            ? t("setup.connected.one")
+            : t("setup.connected", { count: papers.length })}
+        </span>
+        <Button
+          size="small"
+          variant="ghost"
+          className="st-back-setup-btn"
+          onClick={handleBackToSetup}
+          data-testid="nav-back-setup-btn"
+        >
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 3.5L5.5 8L10 12.5" />
+          </svg>
+          {t("app.back_to_setup")}
+        </Button>
       </div>
 
       {papers.length === 0 ? (
@@ -336,6 +524,11 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
                       setShowHistory(false);
                       setShowAllEvents(false);
                       setPaperError(null);
+                      setTrack("desktop");
+                      if (showStudio) {
+                        const chosen = papers.find((item) => item.id === id);
+                        if (chosen) void handleOpenStudioForPaper(chosen);
+                      }
                     }}
                     onRefresh={
                       hasMarks
@@ -353,7 +546,7 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   ) : (
     <div className="st-nav-list" role="list" aria-label={t("app.nav.papers")}>
       <EmptyState
-        title={t("setup.title")}
+        title={t("setup.hero.kicker")}
         body={t("setup.waiting")}
       />
     </div>
@@ -380,22 +573,38 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   const headerActions = (
     <div className="st-workspace-bar">
       <div className="st-track-tabs" role="tablist" aria-label={t("track.desktop")}>
-        <Button
-          size="small"
-          variant={track === "desktop" ? "primary" : "ghost"}
-          onClick={() => setTrack("desktop")}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track === "desktop" && !showStudio}
+          className={`st-track-tab ${track === "desktop" && !showStudio ? "is-active" : ""}`.trim()}
+          onClick={() => {
+            setTrack("desktop");
+            setShowStudio(false);
+            setReaderFromPaper(false);
+            setReaderFromSetup(false);
+          }}
           data-testid="track-desktop-btn"
         >
           {t("track.desktop")}
-        </Button>
-        <Button
-          size="small"
-          variant={track === "web" ? "primary" : "ghost"}
-          onClick={() => setTrack("web")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track === "web" || (track === "desktop" && showStudio)}
+          className={`st-track-tab ${track === "web" || (track === "desktop" && showStudio) ? "is-active" : ""}`.trim()}
+          onClick={() => {
+            if (isConnected && activePaper) {
+              setTrack("desktop");
+              void handleOpenStudioForPaper(activePaper);
+            } else {
+              setTrack("web");
+            }
+          }}
           data-testid="track-web-btn"
         >
           {t("track.web")}
-        </Button>
+        </button>
       </div>
       {workspaces.length > 0 && (
         <select
@@ -424,11 +633,43 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
   );
 
   return (
-    <AppShell navContent={navContent} headerActions={headerActions}>
+    <AppShell navContent={navContent} headerActions={headerActions} hideSidebar={track === "web" && !isConnected}>
       {track === "web" ? (
-        <WebSandboxView oaProxyUrl={oaProxyUrl} />
+        <WebSandboxView
+          rpc={activeRpc}
+          hasWorkspace={setupState.kind !== "unconfigured" || sampleActive}
+          onRequestWorkspace={handleChooseFolderForStudio}
+          oaProxyUrl={oaProxyUrl}
+          initialLink={readerInitialLink}
+          initialLocalFile={readerLocalFile}
+          onBack={readerFromPaper || readerFromSetup ? () => {
+            setTrack("desktop");
+            setReaderFromPaper(false);
+            setReaderFromSetup(false);
+          } : undefined}
+          onOpenPdfUrl={(url) => void openUrlWithHostOrBrowser(url)}
+        />
       ) : isConnected ? (
         <div className="st-history-view">
+          {showOnboarding && !showStudio && (
+            <div className={`st-onboarding-banner ${sampleActive ? "is-demo" : ""}`.trim()} role="region" aria-label={sampleActive ? t("onboarding.demo.title") : t("onboarding.connected.title")} data-testid="onboarding-banner">
+              <div className="st-onboarding-copy">
+                <strong>{sampleActive ? t("onboarding.demo.title") : t("onboarding.connected.title")}</strong>
+                <span>{sampleActive ? t("onboarding.demo.body") : t("onboarding.connected.body")}</span>
+              </div>
+              <div className="st-onboarding-actions">
+                {sampleActive && (
+                  <Button size="small" variant="accent" onClick={handleBackToSetup} data-testid="onboarding-connect-btn">
+                    {t("onboarding.demo.connect")}
+                  </Button>
+                )}
+                <Button size="small" variant="ghost" onClick={() => setShowOnboarding(false)} data-testid="onboarding-dismiss-btn">
+                  {t("onboarding.dismiss")}
+                </Button>
+              </div>
+            </div>
+          )}
+
           {onFocusNotice && (
             <div className="st-onfocus-banner" role="status" data-testid="onfocus-banner">
               <span>{t("zotero.onfocus.notice")}</span>
@@ -442,37 +683,60 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
               </div>
             </div>
           )}
-          {activePaper && !showHistory ? (
-            <>
-              <div className="st-detail-toolbar">
-                <Button
-                  variant="primary"
-                  size="small"
-                  onClick={() => handleImport(activePaper.id)}
-                  disabled={historyState.kind === "busy" || activePaper.linkAvailability.pdf !== "available"}
-                  data-testid="import-marks-btn"
-                >
-                  {t("papers.import.action")}
-                </Button>
-                {importUnavailableReason && <p className="st-paper-disabled-reason">{importUnavailableReason}</p>}
-              </div>
-              <PaperPage
-                paper={activePaper}
-                onOpenExternal={handleOpenExternal}
-                onShowHistory={handleShowHistory}
-                onReadNote={activeRpc.readNote}
-                onSaveNote={activeRpc.saveNote}
-                onExportObsidian={activeRpc.exportObsidian}
-                onForgetPaper={activeRpc.forgetPaper ? handleForgetPaper : undefined}
-                error={paperError}
-              />
-            </>
+
+          {activePaper && showStudio && studioState ? (
+            <PaperStudioView
+              paper={studioState}
+              zoteroPaper={activePaper}
+              rpc={activeRpc}
+              localPdfUrl={studioLocalPdfUrl}
+              onChangePaper={handleUpdateStudioState}
+              onUploadLocalPdf={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (!file) return;
+                if (studioLocalPdfUrl) URL.revokeObjectURL(studioLocalPdfUrl);
+                setStudioLocalPdfUrl(URL.createObjectURL(file));
+              }}
+              onOpenExternalPdf={(url) => void openUrlWithHostOrBrowser(url)}
+              onOpenZoteroLink={async (id, kind) => { await handleOpenExternal(id, kind); }}
+              onImportZoteroMarks={handleImport}
+              onBack={() => setShowStudio(false)}
+              backLabel={t("paper.back")}
+            />
+          ) : activePaper && !showHistory ? (
+            <PaperPage
+              paper={activePaper}
+              onOpenExternal={handleOpenExternal}
+              onOpenDirectPdf={handleOpenDirectPdf}
+              onPreviewPdf={handlePreviewPdfInApp}
+              onOpenStudio={(paper) => void handleOpenStudioForPaper(paper)}
+              onImportMarks={handleImport}
+              importing={historyState.kind === "busy"}
+              onShowHistory={handleShowHistory}
+              onReadNote={activeRpc.readNote}
+              onSaveNote={activeRpc.saveNote}
+              onExportObsidian={activeRpc.exportObsidian}
+              onForgetPaper={activeRpc.forgetPaper ? handleForgetPaper : undefined}
+              error={paperError}
+            />
           ) : showHistory && activePaper ? (
             <>
-              <div className="st-detail-toolbar">
-                <Button variant="ghost" size="small" onClick={() => setShowHistory(false)}>
-                  {activePaper.title}
-                </Button>
+              <div className="st-detail-toolbar st-history-topbar">
+                <div className="st-breadcrumb">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => setShowHistory(false)}
+                    data-testid="history-back-btn"
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M10 3.5L5.5 8L10 12.5" />
+                    </svg>
+                    {t("paper.back")}
+                  </Button>
+                  <span className="st-breadcrumb-sep" aria-hidden="true">/</span>
+                  <span className="st-breadcrumb-title">{activePaper.title}</span>
+                </div>
                 <Button variant="secondary" size="small" onClick={() => void handleShowAllEvents(activePaper.id)}>
                   {showAllEvents ? t("history.timeline.open") : t("history.events.open")}
                 </Button>
@@ -490,6 +754,20 @@ export function App({ rpc, initialSetupState, initialTrack = "desktop", oaProxyU
           onConnect={handleConnect}
           onBackToSetup={handleBackToSetup}
           onTrySample={() => void handleTrySample()}
+          onQuickOpenPaper={(link) => {
+            setReaderInitialLink(link);
+            setReaderLocalFile(null);
+            setReaderFromPaper(false);
+            setReaderFromSetup(true);
+            setTrack("web");
+          }}
+          onQuickOpenLocalPdf={(file) => {
+            setReaderInitialLink(null);
+            setReaderLocalFile(file);
+            setReaderFromPaper(false);
+            setReaderFromSetup(true);
+            setTrack("web");
+          }}
         />
       )}
     </AppShell>
