@@ -3,7 +3,12 @@ import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import { SAMPLE_STUDIO_PAPERS } from "../rpc/mock.ts";
 import type { Rpc } from "../rpc/rpc.ts";
 import type { StudioPaperState } from "../rpc/types.ts";
-import { normalizePaperId, resolvePaperLink, type PaperLinkResolution } from "../rpc/web-oa-adapter.ts";
+import {
+  fetchPdfForBrowserView,
+  normalizePaperId,
+  resolvePaperLink,
+  type PaperLinkResolution,
+} from "../rpc/web-oa-adapter.ts";
 import {
   loadWebPdfBlob,
   saveWebPdfBlob,
@@ -11,10 +16,12 @@ import {
 } from "../rpc/web-storage.ts";
 import type { EngagementEventName } from "../rpc/web-telemetry.ts";
 import { t } from "../strings.ts";
+import { extractTextFromPdfBuffer } from "../utils/fullPaperExtractor.ts";
 import { buildStudioJsonlExport } from "../utils/studioAnnotations.ts";
 import { Button } from "./Button.tsx";
 import { ErrorBanner } from "./ErrorBanner.tsx";
 import { PaperStudioView } from "./PaperStudioView.tsx";
+import type { StudioSurfaceMode } from "./StudioPaperSurface.tsx";
 
 export interface WebSandboxViewProps {
   rpc?: Rpc;
@@ -38,6 +45,18 @@ function upsertPaperInList(list: StudioPaperState[], item: StudioPaperState): St
   return [item, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+function hydrateBundledSampleUpgrade(paper: StudioPaperState): StudioPaperState {
+  const bundled = SAMPLE_STUDIO_PAPERS[paper.paperId];
+  if (bundled && paper.bodyParagraphs.length <= 4 && bundled.bodyParagraphs.length > 4) {
+    return {
+      ...paper,
+      pdfUrl: paper.pdfUrl ?? bundled.pdfUrl ?? null,
+      bodyParagraphs: [...bundled.bodyParagraphs],
+    };
+  }
+  return paper;
+}
+
 export function WebSandboxView({
   rpc,
   hasWorkspace = false,
@@ -58,14 +77,18 @@ export function WebSandboxView({
   const [closedNotice, setClosedNotice] = useState<string | null>(null);
   const [quotaWarning, setQuotaWarning] = useState(false);
   const [localPdfEntry, setLocalPdfEntry] = useState<{ paperId: string; url: string } | null>(null);
+  const [remotePdfEntry, setRemotePdfEntry] = useState<{ paperId: string; pdfUrl: string; blobUrl: string } | null>(null);
+  const [loadingRemotePdf, setLoadingRemotePdf] = useState(false);
+  const [studioSurfaceMode, setStudioSurfaceMode] = useState<StudioSurfaceMode>("reader");
+  const [surfaceOverride, setSurfaceOverride] = useState<{ mode: StudioSurfaceMode; nonce: number } | null>(null);
   const [savedPapers, setSavedPapers] = useState<StudioPaperState[]>([]);
   const [studioPaper, setStudioPaper] = useState<StudioPaperState>(
-    initialStudioPaper ?? DEFAULT_STUDIO_PAPER,
+    initialStudioPaper ? hydrateBundledSampleUpgrade(initialStudioPaper) : DEFAULT_STUDIO_PAPER,
   );
 
   useEffect(() => {
     if (initialStudioPaper) {
-      setStudioPaper(initialStudioPaper);
+      setStudioPaper(hydrateBundledSampleUpgrade(initialStudioPaper));
     }
   }, [initialStudioPaper]);
 
@@ -80,16 +103,23 @@ export function WebSandboxView({
     };
   }, [localPdfEntry]);
 
+  useEffect(() => {
+    return () => {
+      if (remotePdfEntry?.blobUrl) URL.revokeObjectURL(remotePdfEntry.blobUrl);
+    };
+  }, [remotePdfEntry]);
+
   // Hydrate Browser Library list + resume the user's most recent active paper after reload.
   useEffect(() => {
     if (!rpc?.listStudioPapers) return;
     let cancelled = false;
     void rpc.listStudioPapers().then((papers) => {
       if (cancelled) return;
-      setSavedPapers(papers);
-      if (webStorageMode && !initialLink && !initialLocalFile && !initialStudioPaper && papers.length > 0) {
+      const upgraded = papers.map(hydrateBundledSampleUpgrade);
+      setSavedPapers(upgraded);
+      if (webStorageMode && !initialLink && !initialLocalFile && !initialStudioPaper && upgraded.length > 0) {
         const activeId = (rpc as Partial<WebLocalStorageRpc>).getActivePaperId?.();
-        const preferred = (activeId && papers.find((p) => p.paperId === activeId)) || papers[0];
+        const preferred = (activeId && upgraded.find((p) => p.paperId === activeId)) || upgraded[0];
         if (preferred) {
           setStudioPaper(preferred);
         }
@@ -102,7 +132,7 @@ export function WebSandboxView({
 
   // Restore cached local PDF binaries from IndexedDB when switching papers or refreshing.
   useEffect(() => {
-    if (!webStorageMode || studioPaper.pdfUrl || studioPaper.sourceLabel !== "Local PDF") {
+    if (!webStorageMode || studioPaper.pdfUrl || !studioPaper.sourceLabel?.startsWith("Local PDF")) {
       return;
     }
     if (localPdfEntry?.paperId === studioPaper.paperId) return;
@@ -146,6 +176,57 @@ export function WebSandboxView({
     [rpc, onTrackEvent],
   );
 
+  // Convert CORS-enabled OA remote PDF URL into a same-origin blob URL when PDF View is open.
+  useEffect(() => {
+    const hasLocalForPaper = localPdfEntry?.paperId === studioPaper.paperId;
+    if (studioSurfaceMode !== "pdf" || hasLocalForPaper || !studioPaper.pdfUrl) return;
+    if (
+      remotePdfEntry &&
+      remotePdfEntry.paperId === studioPaper.paperId &&
+      remotePdfEntry.pdfUrl === studioPaper.pdfUrl
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingRemotePdf(true);
+    void fetchPdfForBrowserView(studioPaper.pdfUrl, {
+      extractText: studioPaper.bodyParagraphs.length < 25,
+    })
+      .then((res) => {
+        if (cancelled) {
+          if (res?.blobUrl) URL.revokeObjectURL(res.blobUrl);
+          return;
+        }
+        if (res) {
+          setRemotePdfEntry({
+            paperId: studioPaper.paperId,
+            pdfUrl: studioPaper.pdfUrl!,
+            blobUrl: res.blobUrl,
+          });
+          if (res.extractedParagraphs.length >= 6 && studioPaper.bodyParagraphs.length < 25) {
+            handlePaperUpdate({
+              ...studioPaper,
+              bodyParagraphs: res.extractedParagraphs,
+            });
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRemotePdf(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    studioSurfaceMode,
+    studioPaper,
+    localPdfEntry?.paperId,
+    remotePdfEntry,
+    handlePaperUpdate,
+  ]);
+
   const openLinkValue = useCallback(
     async (raw: string) => {
       setError(null);
@@ -156,22 +237,34 @@ export function WebSandboxView({
         const paperId = normalizePaperId(result.doi ?? result.title);
         const existing = rpc?.loadStudioPaper ? await rpc.loadStudioPaper(paperId).catch(() => null) : null;
 
-        const nextState: StudioPaperState = existing ?? {
-          paperId,
-          title: result.title,
-          authors: result.authors,
-          year: result.year,
-          doi: result.doi,
-          pdfUrl: result.kind === "oa_pdf" ? result.pdfUrl : null,
-          sourceLabel: result.kind === "oa_pdf" ? result.sourceLabel : "DOI Metadata",
-          bodyParagraphs: result.bodyParagraphs,
-          highlights: [],
-          strokes: [],
-          updatedAt: new Date().toISOString(),
-        };
+        const nextState: StudioPaperState = existing
+          ? {
+              ...existing,
+              pdfUrl: existing.pdfUrl ?? (result.kind === "oa_pdf" ? result.pdfUrl : null),
+              bodyParagraphs:
+                result.bodyParagraphs.length > existing.bodyParagraphs.length && existing.highlights.length === 0
+                  ? result.bodyParagraphs
+                  : existing.bodyParagraphs,
+            }
+          : {
+              paperId,
+              title: result.title,
+              authors: result.authors,
+              year: result.year,
+              doi: result.doi,
+              pdfUrl: result.kind === "oa_pdf" ? result.pdfUrl : null,
+              sourceLabel: result.kind === "oa_pdf" ? result.sourceLabel : "DOI Metadata",
+              bodyParagraphs: result.bodyParagraphs,
+              highlights: [],
+              strokes: [],
+              updatedAt: new Date().toISOString(),
+            };
 
         if (result.kind === "closed_access") {
           setClosedNotice(result.abstractText);
+        }
+        if (result.kind === "oa_pdf" && result.bodyParagraphs.length <= 4) {
+          setSurfaceOverride((prev) => ({ mode: "pdf", nonce: (prev?.nonce ?? 0) + 1 }));
         }
         onTrackEvent?.("paper_opened");
         handlePaperUpdate(nextState);
@@ -191,12 +284,13 @@ export function WebSandboxView({
       const paperId = normalizePaperId(`pdf_${file.name}_${file.size}`);
       const blobUrl = URL.createObjectURL(file);
       setLocalPdfEntry({ paperId, url: blobUrl });
+      setSurfaceOverride((prev) => ({ mode: "pdf", nonce: (prev?.nonce ?? 0) + 1 }));
       if (webStorageMode) {
         void saveWebPdfBlob(paperId, file);
       }
 
       const existing = rpc?.loadStudioPaper ? await rpc.loadStudioPaper(paperId).catch(() => null) : null;
-      const nextState: StudioPaperState = existing ?? {
+      const baseState: StudioPaperState = existing ?? {
         paperId,
         title: file.name.replace(/\.pdf$/i, ""),
         authors: `${Math.round(file.size / 1024)} KB`,
@@ -205,14 +299,28 @@ export function WebSandboxView({
         pdfUrl: null,
         sourceLabel: "Local PDF",
         bodyParagraphs: [
-          `Local document loaded (${file.name}, ${Math.round(file.size / 1024)} KB). Switch to PDF View in the bar below to inspect pages directly, or record highlights and Markdown notes here.`,
+          `Local PDF loaded (${file.name}, ${Math.round(file.size / 1024)} KB). Read full pages directly in PDF View, or wait a moment while Interactive Text extracts selectable paragraphs.`,
         ],
         highlights: [],
         strokes: [],
         updatedAt: new Date().toISOString(),
       };
       onTrackEvent?.("pdf_dropped");
-      handlePaperUpdate(nextState);
+      handlePaperUpdate(baseState);
+
+      try {
+        const buffer = new Uint8Array(await file.arrayBuffer());
+        const extracted = await extractTextFromPdfBuffer(buffer);
+        if (extracted.length >= 2 && (!existing || existing.highlights.length === 0)) {
+          handlePaperUpdate({
+            ...baseState,
+            sourceLabel: "Local PDF (Full Text)",
+            bodyParagraphs: extracted,
+          });
+        }
+      } catch {
+        // Native PDF View still works cleanly even if compressed PDF stream lacks plain text.
+      }
     },
     [rpc, handlePaperUpdate, webStorageMode, onTrackEvent],
   );
@@ -240,7 +348,7 @@ export function WebSandboxView({
       ?? savedPapers.find((item) => item.paperId === paperId);
     if (!loaded) return;
     (rpc as Partial<WebLocalStorageRpc>)?.setActivePaperId?.(paperId);
-    setStudioPaper(loaded);
+    setStudioPaper(hydrateBundledSampleUpgrade(loaded));
   };
 
   const handleRemoveSavedPaper = async (paperId: string) => {
@@ -250,11 +358,15 @@ export function WebSandboxView({
     if (studioPaper.paperId === paperId) {
       const next = remaining[0] ?? DEFAULT_STUDIO_PAPER;
       (rpc as Partial<WebLocalStorageRpc>)?.setActivePaperId?.(remaining[0]?.paperId ?? null);
-      setStudioPaper(next);
+      setStudioPaper(hydrateBundledSampleUpgrade(next));
     }
   };
 
-  const activeLocalPdfUrl = localPdfEntry?.paperId === studioPaper.paperId ? localPdfEntry.url : null;
+  const activeBlobUrl =
+    (localPdfEntry?.paperId === studioPaper.paperId ? localPdfEntry.url : null) ??
+    (remotePdfEntry?.paperId === studioPaper.paperId && remotePdfEntry.pdfUrl === studioPaper.pdfUrl
+      ? remotePdfEntry.blobUrl
+      : null);
 
   return (
     <section className="st-web-sandbox" data-testid="web-sandbox-view" aria-labelledby="web-sandbox-title">
@@ -417,7 +529,10 @@ export function WebSandboxView({
         rpc={rpc}
         hasWorkspace={hasWorkspace || webStorageMode}
         onRequestWorkspace={onRequestWorkspace}
-        localPdfUrl={activeLocalPdfUrl}
+        localPdfUrl={activeBlobUrl}
+        loadingPdf={loadingRemotePdf}
+        surfaceModeOverride={surfaceOverride}
+        onSurfaceModeChange={setStudioSurfaceMode}
         onChangePaper={handlePaperUpdate}
         onUploadLocalPdf={handleFileChange}
         onOpenExternalPdf={onOpenPdfUrl}

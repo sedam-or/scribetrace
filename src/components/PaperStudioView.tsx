@@ -51,6 +51,9 @@ export interface PaperStudioViewProps {
   onOpenZoteroLink?: (paperId: string, kind: PaperLinkKind) => Promise<void>;
   onImportZoteroMarks?: (paperId: string) => void;
   onMilestoneSaved?: () => void;
+  onSurfaceModeChange?: (mode: StudioSurfaceMode) => void;
+  surfaceModeOverride?: { mode: StudioSurfaceMode; nonce: number } | null;
+  loadingPdf?: boolean;
   onBack?: () => void;
   backLabel?: string;
 }
@@ -68,6 +71,9 @@ export function PaperStudioView({
   onOpenZoteroLink,
   onImportZoteroMarks,
   onMilestoneSaved,
+  onSurfaceModeChange,
+  surfaceModeOverride = null,
+  loadingPdf = false,
   onBack,
   backLabel,
 }: PaperStudioViewProps) {
@@ -77,6 +83,8 @@ export function PaperStudioView({
   const [inkWidth, setInkWidth] = useState<number>(2.4);
   const [inspectorTab, setInspectorTab] = useState<StudioInspectorTab>("marks");
   const [inspectorOpenMobile, setInspectorOpenMobile] = useState<boolean>(false);
+  const [inspectorVisibleDesktop, setInspectorVisibleDesktop] = useState<boolean>(true);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [inspectorWidth, setInspectorWidth] = useState<number>(380);
   const [colorFilter, setColorFilter] = useState<"all" | StudioHighlightColor>("all");
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
@@ -105,6 +113,29 @@ export function PaperStudioView({
     });
     return () => { cancelled = true; };
   }, [paper.paperId, rpc]);
+
+  const updateSurfaceMode = (mode: StudioSurfaceMode) => {
+    setSurfaceMode(mode);
+    onSurfaceModeChange?.(mode);
+  };
+
+  useEffect(() => {
+    if (!surfaceModeOverride) return;
+    setSurfaceMode(surfaceModeOverride.mode);
+    onSurfaceModeChange?.(surfaceModeOverride.mode);
+  }, [surfaceModeOverride, onSurfaceModeChange]);
+
+  useEffect(() => {
+    if (!isFullscreen || typeof window === "undefined") return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsFullscreen(false);
+        setInspectorVisibleDesktop(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isFullscreen]);
 
   const quotePaperMeta: PaperItem = zoteroPaper ?? {
     id: paper.paperId,
@@ -344,7 +375,7 @@ export function PaperStudioView({
 
   return (
     <section
-      className={`st-studio-root ${inspectorOpenMobile ? "mobile-inspector-open" : ""}`.trim()}
+      className={`st-studio-root ${inspectorOpenMobile ? "mobile-inspector-open" : ""} ${!inspectorVisibleDesktop ? "desktop-inspector-hidden" : ""} ${isFullscreen ? "is-fullscreen" : ""} ${surfaceMode === "pdf" ? "is-pdf-mode" : ""}`.trim()}
       style={splitStyle}
       data-testid="paper-studio-view"
     >
@@ -368,7 +399,7 @@ export function PaperStudioView({
             <button
               type="button"
               className={`st-tool-pill ${surfaceMode === "reader" ? "is-active" : ""}`.trim()}
-              onClick={() => setSurfaceMode("reader")}
+              onClick={() => updateSurfaceMode("reader")}
               data-testid="studio-mode-reader"
             >
               {t("web.mode.reflow")}
@@ -376,12 +407,17 @@ export function PaperStudioView({
             <button
               type="button"
               className={`st-tool-pill ${surfaceMode === "pdf" ? "is-active" : ""}`.trim()}
-              onClick={() => setSurfaceMode("pdf")}
+              onClick={() => updateSurfaceMode("pdf")}
               data-testid="studio-mode-pdf"
             >
               {t("web.mode.pdf")}
             </button>
           </div>
+          {isFullscreen && (
+            <span className="st-fullscreen-paper-title" title={paper.title}>
+              {paper.title}
+            </span>
+          )}
         </div>
 
         <div className="st-studio-bar-center">
@@ -452,6 +488,38 @@ export function PaperStudioView({
             </Button>
           )}
           <Button
+            type="button"
+            size="small"
+            variant={isFullscreen ? "primary" : "secondary"}
+            onClick={() => {
+              const next = !isFullscreen;
+              setIsFullscreen(next);
+              setInspectorVisibleDesktop(!next);
+              if (next) setInspectorOpenMobile(false);
+            }}
+            data-testid="studio-fullscreen-btn"
+          >
+            {isFullscreen ? t("studio.fullscreen.exit") : t("studio.fullscreen.enter")}
+          </Button>
+          <Button
+            type="button"
+            size="small"
+            variant="secondary"
+            className="st-desktop-inspector-btn"
+            onClick={() => {
+              setInspectorVisibleDesktop((prev) => {
+                const next = !prev;
+                if (next && isFullscreen) setIsFullscreen(false);
+                return next;
+              });
+            }}
+            data-testid="studio-inspector-desktop-btn"
+          >
+            {inspectorVisibleDesktop
+              ? t("studio.inspector.hide")
+              : t("studio.inspector.show", { count: paper.highlights.length })}
+          </Button>
+          <Button
             size="small"
             variant="accent"
             onClick={() => void handleSaveMilestone()}
@@ -503,6 +571,9 @@ export function PaperStudioView({
             onOpenExternalPdf={
               paper.pdfUrl && onOpenExternalPdf ? () => void onOpenExternalPdf(paper.pdfUrl!) : undefined
             }
+            loadingPdf={loadingPdf}
+            onSwitchToPdf={() => updateSurfaceMode("pdf")}
+            onSwitchToReader={() => updateSurfaceMode("reader")}
           />
         </div>
 

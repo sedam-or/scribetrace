@@ -16,6 +16,7 @@ import type {
   StudioStrokePoint,
 } from "../rpc/types.ts";
 import { t } from "../strings.ts";
+import { classifySectionHeading, extractSectionOutline } from "../utils/fullPaperExtractor.ts";
 import { normalizeHighlightColor, splitParagraphSegments } from "../utils/studioAnnotations.ts";
 import { Button } from "./Button.tsx";
 
@@ -54,6 +55,9 @@ export interface StudioPaperSurfaceProps {
   onAddStroke: (stroke: StudioStroke) => void;
   onUploadLocalPdf: (event: ChangeEvent<HTMLInputElement>) => void;
   onOpenExternalPdf?: () => void;
+  loadingPdf?: boolean;
+  onSwitchToPdf?: () => void;
+  onSwitchToReader?: () => void;
 }
 
 function closestParagraphEl(node: Node | null): HTMLElement | null {
@@ -132,6 +136,9 @@ export function StudioPaperSurface({
   onAddStroke,
   onUploadLocalPdf,
   onOpenExternalPdf,
+  loadingPdf = false,
+  onSwitchToPdf,
+  onSwitchToReader,
 }: StudioPaperSurfaceProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -145,7 +152,9 @@ export function StudioPaperSurface({
 
     const width = Math.max(1, sheet.clientWidth);
     const height = Math.max(1, sheet.scrollHeight || sheet.clientHeight);
-    const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const rawDpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    // Cap backing bitmap height under 14,000 px so long 15+ page papers stay safe on all GPUs.
+    const dpr = height * rawDpr > 14_000 ? Math.max(0.5, 14_000 / height) : rawDpr;
 
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
@@ -172,9 +181,20 @@ export function StudioPaperSurface({
     redrawCanvas();
     const sheet = sheetRef.current;
     if (!sheet || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => redrawCanvas());
+    let rafId = 0;
+    const observer = new ResizeObserver(() => {
+      if (typeof requestAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => redrawCanvas());
+      } else {
+        redrawCanvas();
+      }
+    });
     observer.observe(sheet);
-    return () => observer.disconnect();
+    return () => {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [redrawCanvas, paper.bodyParagraphs, surfaceMode]);
 
   useEffect(() => {
@@ -316,6 +336,7 @@ export function StudioPaperSurface({
   };
 
   const activePdfUrl = localPdfUrl ?? paper.pdfUrl ?? null;
+  const outline = extractSectionOutline(paper.bodyParagraphs);
 
   if (surfaceMode === "pdf") {
     return (
@@ -331,32 +352,55 @@ export function StudioPaperSurface({
               data-testid="web-pdf-file-input"
             />
           </label>
+          {onSwitchToReader && (
+            <Button size="small" variant="secondary" onClick={onSwitchToReader} data-testid="pdf-switch-reader-btn">
+              {t("studio.pdf.switch_reader")}
+            </Button>
+          )}
           {activePdfUrl && onOpenExternalPdf && !activePdfUrl.startsWith("blob:") && (
             <Button size="small" variant="accent" onClick={onOpenExternalPdf} data-testid="studio-pdf-external-btn">
               {t("paper.open_pdf_direct")}
             </Button>
           )}
+          {paper.pdfUrl && onOpenExternalPdf && activePdfUrl?.startsWith("blob:") && (
+            <Button size="small" variant="ghost" onClick={onOpenExternalPdf} data-testid="studio-pdf-external-btn">
+              {t("paper.open_pdf_direct")}
+            </Button>
+          )}
           <span className="st-studio-pdf-source">
-            {paper.sourceLabel ?? (localPdfUrl ? t("studio.pdf.local") : t("studio.pdf.none"))}
+            {loadingPdf
+              ? t("studio.pdf.loading")
+              : paper.sourceLabel ?? (localPdfUrl ? t("studio.pdf.local") : t("studio.pdf.none"))}
           </span>
         </div>
 
-        {activePdfUrl ? (
-          <object
-            data={activePdfUrl}
-            type="application/pdf"
+        {activePdfUrl?.startsWith("blob:") ? (
+          <iframe
+            src={`${activePdfUrl}#view=FitH`}
             className="st-studio-pdf-object"
-            aria-label={paper.title}
-          >
-            <div className="st-studio-pdf-fallback">
-              <p>{t("studio.pdf.blocked")}</p>
+            title={paper.title}
+            data-testid="studio-pdf-iframe"
+          />
+        ) : loadingPdf ? (
+          <div className="st-studio-pdf-fallback" role="status" data-testid="studio-pdf-loading">
+            <p>{t("studio.pdf.loading")}</p>
+          </div>
+        ) : activePdfUrl ? (
+          <div className="st-studio-pdf-fallback" data-testid="studio-pdf-fallback">
+            <p>{t("studio.pdf.blocked")}</p>
+            <div className="st-studio-milestone-btns">
               {onOpenExternalPdf && (
-                <Button size="small" variant="accent" onClick={onOpenExternalPdf}>
+                <Button size="small" variant="accent" onClick={onOpenExternalPdf} data-testid="studio-pdf-external-fallback-btn">
                   {t("paper.open_pdf_direct")}
                 </Button>
               )}
+              {onSwitchToReader && (
+                <Button size="small" variant="secondary" onClick={onSwitchToReader}>
+                  {t("studio.pdf.switch_reader")}
+                </Button>
+              )}
             </div>
-          </object>
+          </div>
         ) : (
           <div className="st-studio-pdf-fallback">
             <p>{t("studio.pdf.empty")}</p>
@@ -381,10 +425,20 @@ export function StudioPaperSurface({
             {paper.sourceLabel && <span> · {paper.sourceLabel}</span>}
           </div>
           <h1 className="st-sheet-title">{paper.title}</h1>
-          {paper.doi && (
+          {(paper.doi || activePdfUrl) && (
             <div className="st-sheet-doi-row">
-              <span className="st-sheet-doi-text">DOI: {paper.doi}</span>
-              {onOpenExternalPdf && (
+              {paper.doi && <span className="st-sheet-doi-text">DOI: {paper.doi}</span>}
+              {activePdfUrl && onSwitchToPdf && (
+                <button
+                  type="button"
+                  className="st-sheet-doi-btn is-primary"
+                  onClick={onSwitchToPdf}
+                  data-testid="studio-read-full-pdf-chip"
+                >
+                  {t("studio.pdf.switch_full")}
+                </button>
+              )}
+              {paper.pdfUrl && onOpenExternalPdf && (
                 <button
                   type="button"
                   className="st-sheet-doi-btn"
@@ -396,6 +450,26 @@ export function StudioPaperSurface({
               )}
             </div>
           )}
+          {outline.length >= 2 && (
+            <nav className="st-sheet-toc" aria-label={t("studio.toc.label")} data-testid="studio-toc-strip">
+              <span className="st-sheet-toc-label">{t("studio.toc.label")}</span>
+              {outline.slice(0, 16).map((item) => (
+                <button
+                  key={item.paragraphIndex}
+                  type="button"
+                  className={`st-sheet-toc-pill ${item.level === 3 ? "is-sub" : ""}`.trim()}
+                  onClick={() => {
+                    const el = sheetRef.current?.querySelector<HTMLElement>(
+                      `[data-para-idx="${item.paragraphIndex}"]`,
+                    );
+                    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </nav>
+          )}
         </header>
 
         <div
@@ -405,26 +479,43 @@ export function StudioPaperSurface({
         >
           {paper.bodyParagraphs.map((paragraph, paraIdx) => {
             const segments = splitParagraphSegments(paragraph, paraIdx, paper.highlights);
+            const headingInfo = classifySectionHeading(paragraph);
+            const children = segments.map((seg, segIdx) => {
+              if (!seg.highlight) {
+                return <span key={segIdx}>{seg.text}</span>;
+              }
+              const hl = seg.highlight;
+              const hlColor = normalizeHighlightColor(hl.color);
+              const isFocused = activeHighlightId === hl.id;
+              return (
+                <mark
+                  key={`${segIdx}-${hl.id}`}
+                  data-hl-id={hl.id}
+                  className={`st-hl st-hl-${hlColor} ${hl.note ? "has-note" : ""} ${isFocused ? "is-focused" : ""}`.trim()}
+                  onClick={(event) => handleMarkClick(event, hl)}
+                >
+                  {seg.text}
+                </mark>
+              );
+            });
+
+            if (headingInfo.isHeading && headingInfo.level === 2) {
+              return (
+                <h2 key={paraIdx} data-para-idx={paraIdx} className="st-sheet-h2">
+                  {children}
+                </h2>
+              );
+            }
+            if (headingInfo.isHeading && headingInfo.level === 3) {
+              return (
+                <h3 key={paraIdx} data-para-idx={paraIdx} className="st-sheet-h3">
+                  {children}
+                </h3>
+              );
+            }
             return (
               <p key={paraIdx} data-para-idx={paraIdx} className="st-sheet-para">
-                {segments.map((seg, segIdx) => {
-                  if (!seg.highlight) {
-                    return <span key={segIdx}>{seg.text}</span>;
-                  }
-                  const hl = seg.highlight;
-                  const hlColor = normalizeHighlightColor(hl.color);
-                  const isFocused = activeHighlightId === hl.id;
-                  return (
-                    <mark
-                      key={`${segIdx}-${hl.id}`}
-                      data-hl-id={hl.id}
-                      className={`st-hl st-hl-${hlColor} ${hl.note ? "has-note" : ""} ${isFocused ? "is-focused" : ""}`.trim()}
-                      onClick={(event) => handleMarkClick(event, hl)}
-                    >
-                      {seg.text}
-                    </mark>
-                  );
-                })}
+                {children}
               </p>
             );
           })}

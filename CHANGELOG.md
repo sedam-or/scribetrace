@@ -5,6 +5,19 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-02 (Beta Testing — Full-Paper Reader Mode, Full-Text Extractors & PDF Fix)
+### Added
+- **Full-Paper Reader & Inspector Controls (`PaperStudioView`, `StudioPaperSurface`):**
+  - Added **Full Reader** (`Escape` to exit) mode expanding the paper and PDF surface edge-to-edge across the viewport while hiding outer app headers, Web top controls, and the right inspector.
+  - Added **Hide Panel / Inspector** toggle on desktop so the paper takes 100% width even outside fullscreen.
+  - Added semantic section heading typography (`h2`/`h3`) and clickable **Sections** TOC jump pills above the reading sheet with zero DOM highlight offset shift.
+- **Full-Text Paper Extractors (`src/utils/fullPaperExtractor.ts`, `src/rpc/web-oa-adapter.ts`):**
+  - Automatic full paper body extraction from **arXiv HTML** (`https://arxiv.org/html/<id>`, with clean TeX `alttext` math formatting), **Europe PMC JATS XML** (`fullTextXML`), and zero-dependency **Flate PDF text stream decompression** (`DecompressionStream("deflate")`) for local PDFs and PDF-only Open-Access links.
+  - Expanded bundled *Attention Is All You Need* sample paper to full multi-section structure (`z_6WG6QNHB`, auto-upgraded on hydrate).
+
+### Fixed
+- **Direct arXiv PDF CORS `301` Redirect & `PDF View` Auto-Switch:** Normalized `arxiv.org/pdf/<id>` URLs without `.pdf` suffix to eliminate arXiv `301` redirects missing `Access-Control-Allow-Origin`, enabling direct same-origin `blob:` `<iframe>` multi-page rendering inside `PDF View`; automatically switches to `PDF View` when dropping a local PDF while extracting full selectable text in background; replaced `<object>` dark blank frames with explicit actionable fallback controls when remote hosts block cross-origin embedding; fixed `ResizeObserver` loop warning during fullscreen toggle via `requestAnimationFrame`.
+
 ## [0.2.1] - 2026-12-02 (Beta Testing — Zero-Login Free Web Studio & Middleware)
 ### Added
 - **Hosted Free Web Studio (`github.io/scribetrace/app/`):** Updated `.github/workflows/deploy-web.yml` to build `dist-pages/` (`VITE_BASE_PATH=/scribetrace/app/ pnpm build:web`) and link directly from `website/index.html` and `website/docs.html` via `./app/`.

@@ -296,6 +296,23 @@ const ATTENTION_PARAGRAPHS = [
   "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. The best performing models also connect the encoder and decoder through an attention mechanism.",
   "We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.",
   "Self-attention connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions.",
+  "1 Introduction",
+  "Recurrent neural networks, long short-term memory, and gated recurrent neural networks have been firmly established as state of the art approaches in sequence modeling and transduction problems such as language modeling and machine translation. Recurrent models typically factor computation along the symbol positions of the input and output sequences, generating a sequence of hidden states h_t as a function of the previous hidden state h_{t-1} and the input for position t.",
+  "This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths as memory constraints limit batching across examples. Recent work has achieved significant improvements in computational efficiency through factorization tricks and conditional computation, while still leaving the fundamental constraint of sequential computation unchanged.",
+  "2 Background",
+  "The goal of reducing sequential computation forms the foundation of Extended Neural GPU, ByteNet, and ConvS2S, all of which use convolutional neural networks as basic building blocks. In those models, the number of operations required to relate signals from two arbitrary input or output positions grows linearly or logarithmically with distance, making it harder to learn dependencies between distant positions. In the Transformer this is reduced to a constant number of operations.",
+  "3 Model Architecture",
+  "Most competitive neural sequence transduction models have an encoder-decoder structure. Here, the encoder maps an input sequence of symbol representations (x_1, ..., x_n) to a sequence of continuous representations z = (z_1, ..., z_n). Given z, the decoder then generates an output sequence (y_1, ..., y_m) of symbols one element at a time.",
+  "3.1 Encoder and Decoder Stacks",
+  "The encoder is composed of a stack of N = 6 identical layers. Each layer has two sub-layers: a multi-head self-attention mechanism and a simple, position-wise fully connected feed-forward network. Residual connections wrap each sub-layer followed by layer normalization, LayerNorm(x + Sublayer(x)), with model dimension d_model = 512. The decoder inserts a third sub-layer performing multi-head attention over the output of the encoder stack, and masks future positions in self-attention so predictions for position i depend only on known outputs less than i.",
+  "3.2 Scaled Dot-Product and Multi-Head Attention",
+  "An attention function maps a query and a set of key-value pairs to an output. Scaled Dot-Product Attention computes dot products of queries with keys, divides each by sqrt(d_k), and applies a softmax function to obtain weights on values: Attention(Q, K, V) = softmax((Q K^T) / sqrt(d_k)) V. Dividing by sqrt(d_k) counteracts small gradients when d_k is large. Instead of performing a single attention function with d_model-dimensional keys, values, and queries, Multi-Head Attention linearly projects Q, K, V h = 8 times with learned projections into d_k = d_v = 64 dimensions and executes attention in parallel.",
+  "4 Why Self-Attention",
+  "Comparing self-attention, recurrent, and convolutional layers on complexity per layer, minimum sequential operations, and maximum path length between long-range dependencies shows that self-attention layers connect all positions with O(1) sequential operations and O(1) maximum path length, compared to O(n) for recurrent layers. Because self-attention operates in constant sequential depth and is faster whenever sequence length n is smaller than representation dimension d, it scales efficiently and produces more interpretable attention heads.",
+  "5 Training and Results",
+  "Models were trained on WMT 2014 English-German (4.5M sentence pairs) and English-French (36M sentence pairs) using Adam (beta_1 = 0.9, beta_2 = 0.98) with a warmup learning-rate schedule across 8 P100 GPUs. On WMT 2014 English-German, the big Transformer achieved 28.4 BLEU while training in 3.5 days; on WMT 2014 English-French, a single big model reached 41.8 BLEU at a small fraction of the training cost of prior state-of-the-art architectures.",
+  "6 Conclusion",
+  "The Transformer is the first sequence transduction model based entirely on attention, replacing recurrent layers in encoder-decoder architectures with multi-headed self-attention. Beyond machine translation, attention-based models generalize strongly to English constituency parsing and transfer naturally across multimodal sequence tasks.",
 ];
 
 const RESNET_PARAGRAPHS = [
@@ -310,7 +327,7 @@ export const SAMPLE_STUDIO_PAPERS: Readonly<Record<string, StudioPaperState>> = 
     authors: "Vaswani et al.",
     year: "2017",
     doi: "10.48550/arXiv.1706.03762",
-    pdfUrl: "https://arxiv.org/pdf/1706.03762.pdf",
+    pdfUrl: "https://arxiv.org/pdf/1706.03762",
     sourceLabel: "arXiv Direct PDF",
     bodyParagraphs: ATTENTION_PARAGRAPHS,
     highlights: [

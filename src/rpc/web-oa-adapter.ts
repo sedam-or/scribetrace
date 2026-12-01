@@ -1,3 +1,9 @@
+import {
+  extractTextFromPdfBuffer,
+  parseArxivHtmlToParagraphs,
+  parseEuropePmcXmlToParagraphs,
+} from "../utils/fullPaperExtractor.ts";
+
 export type PaperLinkResolution =
   | {
       kind: "oa_pdf";
@@ -97,6 +103,15 @@ function pickHttpsPdfUrl(candidates: Array<string | null | undefined>): string |
   return null;
 }
 
+export function normalizeDirectArxivPdfUrl(rawUrl: string): string {
+  return rawUrl
+    .trim()
+    .replace(
+      /^(https:\/\/(?:export\.)?arxiv\.org\/pdf\/[0-9]{4}\.[0-9]{4,5}(?:v[0-9]+)?)\.pdf$/i,
+      "$1",
+    );
+}
+
 /**
  * Resolves a paper DOI directly into an open-access `.pdf` URL whenever available
  * (instant direct URL for arXiv DOIs, OpenAlex OA PDF lookup for publisher DOIs,
@@ -106,7 +121,7 @@ export async function resolveDirectPdfUrl(doi: string): Promise<DirectPdfResolut
   const parsed = parsePaperIdentifier(doi);
   if (parsed?.kind === "arxiv") {
     return {
-      url: `https://arxiv.org/pdf/${parsed.id}.pdf`,
+      url: `https://arxiv.org/pdf/${parsed.id}`,
       sourceLabel: "arXiv Direct PDF",
       isDirectPdf: true,
     };
@@ -166,16 +181,125 @@ export async function resolveDirectPdfUrl(doi: string): Promise<DirectPdfResolut
 interface OpenAlexWork {
   title?: string;
   publication_year?: number;
+  ids?: { pmcid?: string | null; pmid?: string | null; arxiv?: string | null };
   authorships?: Array<{ author?: { display_name?: string } }>;
   abstract_inverted_index?: Record<string, number[]> | null;
   open_access?: { is_oa?: boolean; oa_url?: string | null };
-  primary_location?: { pdf_url?: string | null } | null;
+  primary_location?: { pdf_url?: string | null; landing_page_url?: string | null } | null;
   best_oa_location?: { pdf_url?: string | null; landing_page_url?: string | null } | null;
-  locations?: Array<{ pdf_url?: string | null }>;
+  locations?: Array<{ pdf_url?: string | null; landing_page_url?: string | null }>;
+}
+
+const MAX_REMOTE_PDF_PREVIEW_BYTES = 20 * 1024 * 1024;
+
+function extractArxivIdFromStrings(candidates: Array<string | null | undefined>): string | null {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const m = candidate.match(/arxiv\.org\/(?:abs|pdf|html)\/([0-9]{4}\.[0-9]{4,5}(?:v[0-9]+)?)/i);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+function extractPmcIdFromStrings(candidates: Array<string | null | undefined>): string | null {
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const m = candidate.match(/\b(PMC\d{4,10})\b/i);
+    if (m?.[1]) return m[1].toUpperCase();
+  }
+  return null;
+}
+
+/** Fetches full semantic article paragraphs directly from `arxiv.org/html/<id>` (CORS `*`). */
+export async function fetchArxivHtmlParagraphs(
+  arxivId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  try {
+    const cleanId = encodeURIComponent(arxivId.trim());
+    const response = await fetchImpl(`https://arxiv.org/html/${cleanId}`, {
+      headers: { Accept: "text/html" },
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    if (!html || html.length < 80) return [];
+    return parseArxivHtmlToParagraphs(html);
+  } catch {
+    return [];
+  }
+}
+
+/** Fetches full Open-Access JATS XML paragraphs directly from Europe PMC (CORS `*`). */
+export async function fetchEuropePmcParagraphs(
+  pmcId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+  try {
+    const normalized = pmcId.trim().toUpperCase();
+    if (!/^PMC\d{4,10}$/.test(normalized)) return [];
+    const response = await fetchImpl(
+      `https://www.ebi.ac.uk/europepmc/webservices/rest/${normalized}/fullTextXML`,
+      { headers: { Accept: "application/xml, text/xml" } },
+    );
+    if (!response.ok) return [];
+    const xml = await response.text();
+    if (!xml || xml.length < 40) return [];
+    return parseEuropePmcXmlToParagraphs(xml);
+  } catch {
+    return [];
+  }
 }
 
 /**
- * Resolves a pasted paper URL/DOI/arXiv identifier against OpenAlex (or arXiv OA directly).
+ * Fetches an HTTPS PDF (CORS-enabled OA repository or `oa-proxy`) into a local same-origin
+ * `blob:` URL for seamless multi-page browser PDF rendering and optional text extraction.
+ * Returns `null` cleanly if blocked by remote CORS rules.
+ */
+export async function fetchPdfForBrowserView(
+  pdfUrl: string,
+  options: { extractText?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<{ blobUrl: string; extractedParagraphs: string[] } | null> {
+  const cleanUrl = normalizeDirectArxivPdfUrl(pdfUrl);
+  if (!/^https:\/\//i.test(cleanUrl)) return null;
+  const fetchImpl = options.fetchImpl ?? fetch;
+
+  try {
+    const response = await fetchImpl(cleanUrl, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      headers: { Accept: "application/pdf" },
+    });
+    if (!response.ok) return null;
+    const lenHeader = response.headers.get("content-length");
+    if (lenHeader && Number(lenHeader) > MAX_REMOTE_PDF_PREVIEW_BYTES) return null;
+
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_REMOTE_PDF_PREVIEW_BYTES) return null;
+
+    const bytes = new Uint8Array(buffer);
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    const hasPdfMagic =
+      bytes.byteLength >= 4 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46;
+    if (!hasPdfMagic && !contentType.includes("application/pdf")) {
+      return null;
+    }
+
+    const extractedParagraphs = options.extractText ? await extractTextFromPdfBuffer(bytes) : [];
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    return { blobUrl, extractedParagraphs };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves a pasted paper URL/DOI/arXiv identifier against OpenAlex + full-text OA sources
+ * (`arxiv.org/html`, Europe PMC `fullTextXML`, and CORS PDF extraction fallback).
  * Only this adapter file is permitted to call `fetch` for the Web Sandbox (R-41).
  */
 export async function resolvePaperLink(
@@ -188,20 +312,27 @@ export async function resolvePaperLink(
   }
 
   if (parsed.kind === "arxiv") {
-    const directPdf = `https://arxiv.org/pdf/${parsed.id}.pdf`;
+    const directPdf = `https://arxiv.org/pdf/${parsed.id}`;
+    const resolvedPdfUrl = proxyBaseUrl ? `${proxyBaseUrl}?url=${encodeURIComponent(directPdf)}` : directPdf;
     const doi = `10.48550/arXiv.${parsed.id}`;
     let title = `arXiv:${parsed.id}`;
     let authors = "arXiv Preprint";
     let year = parsed.id.slice(0, 2) ? `20${parsed.id.slice(0, 2)}` : "n.d.";
+    let sourceLabel = "arXiv Direct PDF";
     let bodyParagraphs: string[] = [
-      `Direct Open-Access PDF resolved at ${directPdf}. Select any passage here to highlight, switch to Draw Ink for margin sketches, or open the native PDF viewer.`,
+      `Direct Open-Access PDF resolved at ${directPdf}. Switch to PDF View to read every page directly, or wait for full text extraction.`,
     ];
 
-    try {
-      const apiUrl = `https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`;
-      const response = await fetch(apiUrl, { headers: { Accept: "application/json" } });
-      if (response.ok) {
-        const data = (await response.json()) as OpenAlexWork;
+    const [oaResult, htmlParagraphs] = await Promise.all([
+      fetch(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {
+        headers: { Accept: "application/json" },
+      }).catch(() => null),
+      fetchArxivHtmlParagraphs(parsed.id),
+    ]);
+
+    if (oaResult?.ok) {
+      try {
+        const data = (await oaResult.json()) as OpenAlexWork;
         if (data.title) title = data.title;
         const firstAuthor = data.authorships?.[0]?.author?.display_name;
         if (firstAuthor) {
@@ -210,9 +341,23 @@ export async function resolvePaperLink(
         if (data.publication_year) year = String(data.publication_year);
         const reconstructed = reconstructOpenAlexAbstract(data.abstract_inverted_index);
         if (reconstructed.length > 0) bodyParagraphs = reconstructed;
+      } catch {
+        // Ignore partial OpenAlex parse errors.
       }
-    } catch {
-      // Offline or blocked; arXiv direct PDF remains immediately available.
+    }
+
+    if (htmlParagraphs.length >= 4) {
+      bodyParagraphs = htmlParagraphs;
+      sourceLabel = "arXiv Full Paper + PDF";
+    } else {
+      const pdfExtract = await fetchPdfForBrowserView(resolvedPdfUrl, { extractText: true });
+      if (pdfExtract && pdfExtract.extractedParagraphs.length >= 4) {
+        URL.revokeObjectURL(pdfExtract.blobUrl);
+        bodyParagraphs = pdfExtract.extractedParagraphs;
+        sourceLabel = "arXiv PDF Full Text";
+      } else if (pdfExtract) {
+        URL.revokeObjectURL(pdfExtract.blobUrl);
+      }
     }
 
     return {
@@ -221,8 +366,8 @@ export async function resolvePaperLink(
       authors,
       year,
       doi,
-      pdfUrl: proxyBaseUrl ? `${proxyBaseUrl}?url=${encodeURIComponent(directPdf)}` : directPdf,
-      sourceLabel: "arXiv Direct PDF",
+      pdfUrl: resolvedPdfUrl,
+      sourceLabel,
       bodyParagraphs,
     };
   }
@@ -240,6 +385,17 @@ export async function resolvePaperLink(
     const authors = (data.authorships?.length ?? 0) > 1 ? `${firstAuthor} et al.` : firstAuthor;
     const year = data.publication_year ? String(data.publication_year) : "n.d.";
     const reconstructed = reconstructOpenAlexAbstract(data.abstract_inverted_index);
+    const allLocationUrls = [
+      data.ids?.arxiv,
+      data.ids?.pmcid,
+      data.open_access?.oa_url,
+      data.best_oa_location?.pdf_url,
+      data.best_oa_location?.landing_page_url,
+      data.primary_location?.pdf_url,
+      data.primary_location?.landing_page_url,
+      ...(data.locations ?? []).flatMap((loc) => [loc.pdf_url, loc.landing_page_url]),
+    ];
+
     const oaPdf = pickHttpsPdfUrl([
       data.best_oa_location?.pdf_url,
       data.primary_location?.pdf_url,
@@ -247,26 +403,85 @@ export async function resolvePaperLink(
       data.open_access?.oa_url,
     ]);
 
-    if (data.open_access?.is_oa && oaPdf) {
+    const linkedArxiv = extractArxivIdFromStrings(allLocationUrls);
+    const linkedPmc = extractPmcIdFromStrings(allLocationUrls);
+
+    let fullParagraphs: string[] = [];
+    let sourceLabel = "OpenAlex Verified OA";
+    if (linkedArxiv) {
+      fullParagraphs = await fetchArxivHtmlParagraphs(linkedArxiv);
+      if (fullParagraphs.length >= 4) sourceLabel = "arXiv Full Paper + OA";
+    }
+    if (fullParagraphs.length < 4 && linkedPmc) {
+      fullParagraphs = await fetchEuropePmcParagraphs(linkedPmc);
+      if (fullParagraphs.length >= 4) sourceLabel = "Europe PMC Full Text";
+    }
+
+    const resolvedPdfUrl = oaPdf
+      ? proxyBaseUrl
+        ? `${proxyBaseUrl}?url=${encodeURIComponent(oaPdf)}`
+        : oaPdf
+      : null;
+
+    if (fullParagraphs.length < 4 && resolvedPdfUrl) {
+      const pdfExtract = await fetchPdfForBrowserView(resolvedPdfUrl, { extractText: true });
+      if (pdfExtract) {
+        URL.revokeObjectURL(pdfExtract.blobUrl);
+        if (pdfExtract.extractedParagraphs.length >= 4) {
+          fullParagraphs = pdfExtract.extractedParagraphs;
+          sourceLabel = "OA PDF Full Text";
+        }
+      }
+    }
+
+    if (fullParagraphs.length >= 4 && !resolvedPdfUrl && linkedArxiv) {
+      const directArxivPdf = `https://arxiv.org/pdf/${linkedArxiv}`;
       return {
         kind: "oa_pdf",
         title,
         authors,
         year,
         doi: parsed.doi,
-        pdfUrl: proxyBaseUrl ? `${proxyBaseUrl}?url=${encodeURIComponent(oaPdf)}` : oaPdf,
-        sourceLabel: "OpenAlex Verified OA",
-        bodyParagraphs:
-          reconstructed.length > 0
+        pdfUrl: proxyBaseUrl ? `${proxyBaseUrl}?url=${encodeURIComponent(directArxivPdf)}` : directArxivPdf,
+        sourceLabel,
+        bodyParagraphs: fullParagraphs,
+      };
+    }
+
+    if ((data.open_access?.is_oa && resolvedPdfUrl) || fullParagraphs.length >= 4) {
+      const chosenParagraphs =
+        fullParagraphs.length >= 4
+          ? fullParagraphs
+          : reconstructed.length > 0
             ? reconstructed
             : [
-                `Open-Access PDF resolved at ${oaPdf}. Highlight passages here or switch to PDF View to inspect the document directly.`,
-              ],
+                `Open-Access PDF resolved at ${resolvedPdfUrl ?? oaPdf ?? parsed.doi}. Switch to PDF View above to read the complete paper.`,
+              ];
+      if (resolvedPdfUrl) {
+        return {
+          kind: "oa_pdf",
+          title,
+          authors,
+          year,
+          doi: parsed.doi,
+          pdfUrl: resolvedPdfUrl,
+          sourceLabel,
+          bodyParagraphs: chosenParagraphs,
+        };
+      }
+      return {
+        kind: "closed_access",
+        title,
+        authors,
+        year,
+        doi: parsed.doi,
+        abstractText: "Full OA text loaded directly in Interactive Paper.",
+        bodyParagraphs: chosenParagraphs,
       };
     }
 
     const abstractFallback =
-      "No legal Open-Access PDF was found on OpenAlex. Drop your local PDF copy above or highlight this abstract directly.";
+      "No legal Open-Access PDF was found on OpenAlex. Drop your local PDF copy above to read the full paper and annotate.";
     return {
       kind: "closed_access",
       title,
@@ -274,12 +489,12 @@ export async function resolvePaperLink(
       year,
       doi: parsed.doi,
       abstractText: abstractFallback,
-      bodyParagraphs: reconstructed.length > 0 ? reconstructed : [abstractFallback],
+      bodyParagraphs: reconstructed.length > 0 ? ["Abstract", ...reconstructed] : [abstractFallback],
     };
   }
 
   const noticeText =
-    "Paste a DOI or arXiv link for automatic Open-Access lookup, or open a local PDF directly.";
+    "Paste a DOI or arXiv link for automatic Open-Access lookup, or open a local PDF directly to read the full document.";
   return {
     kind: "closed_access",
     title: parsed.url,
