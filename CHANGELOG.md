@@ -5,6 +5,16 @@ All notable changes to ScribeTrace are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] (Target: v0.2.3)
+### Added
+- **PDF `/ToUnicode` CMap & CID Hex Glyphs (`src/utils/fullPaperExtractor.ts`):** Added `parseToUnicodeCMap` (`beginbfchar` plus scalar and array `beginbfrange`), `resolveFontCMapMappings`, `mergeCMaps`, and UTF-16BE decoding (`decodePdfHexString`, literal CMap lookup in `decodePdfLiteralString`) so modern subset-encoded PDFs (*Identity-H* / custom CMap) extract readable Unicode text cleanly.
+- **Two-Column Academic PDF Reading Order (`src/utils/fullPaperExtractor.ts`):** Added text-matrix/cursor positioning (`parsePdfTextSpans` tracking `Tm`, `Td`, `TD`, `T*`, `Tf`, `TL`), right-column vertical margin anchor detection (`detectRightColumnMarginX`), and column-partitioned sorting (`orderPageSpansToLines`, `mergeSameYSpansToLines`) so wide headers read first, followed by the full left column top-to-bottom and then the full right column top-to-bottom.
+- **Redundant Local PDF Extraction Skip (`src/components/WebSandboxView.tsx`):** Updated `loadLocalPdfFile` to reuse cached `localStorage` text when an already-loaded local PDF already has `"Full Text"` and `bodyParagraphs.length >= 2`.
+- **Unit & Browser E2E Coverage (`tests-ui/fullPaperReader.test.tsx`):** Added unit assertions for `/ToUnicode` CMap `bfchar`/`bfrange` parsing, CID hex decoding, nested citation brackets (`[13]`), and two-column paragraph ordering, verified alongside headless Chrome upload + highlight + `page.reload()` IndexedDB blob restoration (`dist-pages/`).
+
+### Fixed
+- **Nested Bracket Citations in `TJ` Arrays (`src/utils/fullPaperExtractor.ts`):** Updated the `TJ` array pattern so citation brackets inside PDF text arrays (e.g., `[(Self-attention connects [13] and gated) ... ]TJ`) do not terminate extraction early.
+
 ## [0.2.2] - 2026-12-02 (Beta Testing — Full-Paper Reader Mode, Full-Text Extractors & PDF Fix)
 ### Added
 - **Full-Paper Reader & Inspector Controls (`PaperStudioView`, `StudioPaperSurface`):**
@@ -50,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Web Sandbox & WASM Foundation (`R-40`–`R-43`, ADR 0016):** `scribetrace-core` feature-gated (`native-adapters`), new `scribetrace-wasm` crate, `WebSandboxView` (local PDF drop with SHA-256 fingerprint, OpenAlex/arXiv OA resolution, closed-access fallback, reflowable notes, `.scribetrace.jsonl` & Markdown export), and `tools/oa-proxy/` Serverless OA Proxy with OA allowlist & anti-SSRF guards.
 - **Cross-Platform Release Matrix:** `.github/workflows/release.yml` updated for Linux (`deb`, `AppImage`), macOS (`dmg`, `app`), and Windows (`msi`, `nsis`).
 
-## [Unreleased]
+## [0.0.1] - Initial Scaffolding & Slice 4 Foundation
 ### Added
 - Initial project scaffolding and open-source community health files (Apache-2.0).
 - Product architecture specifications, threat model, and security-by-design requirements (`docs/`).
