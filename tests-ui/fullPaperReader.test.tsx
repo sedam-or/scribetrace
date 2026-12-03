@@ -16,6 +16,7 @@ import {
   extractTextFromPdfBuffer,
   parseArxivHtmlToParagraphs,
   parseEuropePmcXmlToParagraphs,
+  parseToUnicodeCMap,
 } from "../src/utils/fullPaperExtractor.ts";
 
 test("classifySectionHeading & extractSectionOutline detect academic headings without changing text offsets", () => {
@@ -73,9 +74,9 @@ test("parseEuropePmcXmlToParagraphs parses JATS XML full text and excludes backm
   ]);
 });
 
-test("extractTextFromPdfBuffer decompresses Flate PDF streams into readable paragraphs", async () => {
+test("extractTextFromPdfBuffer decompresses Flate PDF streams and keeps bracket citations intact", async () => {
   const pdfOps = Buffer.from(
-    "BT\n/F1 12 Tf 72 720 Td [(1)-500(Intr)10(oduction)]TJ\n0 -24 Td (Self-attention connects every token position across full academic documents without recurrence.)Tj\nET",
+    "BT\n/F1 12 Tf 72 720 Td [(1)-500(Intr)10(oduction)]TJ\n0 -24 Td [(Self-attention connects [13] and gated) -220 (layers across full documents.)]TJ\nET",
     "latin1",
   );
   const compressed = deflateSync(pdfOps);
@@ -87,7 +88,77 @@ test("extractTextFromPdfBuffer decompresses Flate PDF streams into readable para
 
   const extracted = await extractTextFromPdfBuffer(new Uint8Array(fakePdf));
   assert.equal(extracted[0], "1 Introduction");
-  assert.match(extracted[1]!, /Self-attention connects every token position/);
+  assert.match(extracted[1]!, /Self-attention connects \[13\] and gated layers across full documents/);
+});
+
+test("parseToUnicodeCMap and extractTextFromPdfBuffer decode CID hex glyphs and sort two-column PDF pages", async () => {
+  const cmapText = `
+    /CIDInit /ProcSet findresource begin
+    2 beginbfchar
+    <0001> <0020>
+    <0002> <00660069>
+    endbfchar
+    2 beginbfrange
+    <0010> <0012> <0041>
+    <0020> <0022> [<0061> <0062> <0063>]
+    endbfrange
+    endcmap
+  `;
+  const parsedCMap = parseToUnicodeCMap(cmapText);
+  assert.ok(parsedCMap);
+  assert.equal(parsedCMap.map.get("0002"), "fi");
+  assert.equal(parsedCMap.map.get("0012"), "C");
+  assert.equal(parsedCMap.map.get("0021"), "b");
+
+  // Full CID ToUnicode CMap for phrase "Results from 2 columns"
+  const fullPhrase = "Results across all methods demonstrate reliable accuracy gains on real benchmarks.";
+  const cmapEntries: string[] = [];
+  let hexPayload = "";
+  for (let i = 0; i < fullPhrase.length; i += 1) {
+    const glyphHex = (i + 1).toString(16).toUpperCase().padStart(4, "0");
+    const unicodeHex = fullPhrase.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0");
+    cmapEntries.push(`<${glyphHex}> <${unicodeHex}>`);
+    hexPayload += glyphHex;
+  }
+  const cidCMap = deflateSync(
+    Buffer.from(`${cmapEntries.length} beginbfchar\n${cmapEntries.join("\n")}\nendbfchar`, "latin1"),
+  );
+
+  // Two-column interleaved stream: wide header at y=740, left column at x=54, right column at x=312
+  const twoColStream = deflateSync(
+    Buffer.from(
+      [
+        "BT /F2 14 Tf 1 0 0 1 120 740 Tm (Multi-Column Paper Benchmark Title For Testing)Tj ET",
+        "BT /F1 10 Tf 1 0 0 1 54 680 Tm (1 Introduction)Tj ET",
+        "BT /F1 10 Tf 1 0 0 1 312 680 Tm (2 Experimental Setup)Tj ET",
+        "BT /F1 10 Tf 1 0 0 1 54 660 Tm (Left column first paragraph explains motivation clearly.)Tj ET",
+        "BT /F1 10 Tf 1 0 0 1 312 660 Tm (Right column begins after finishing the left column.)Tj ET",
+        "BT /F1 10 Tf 1 0 0 1 54 640 Tm (Left column continues directly down to the bottom margin.)Tj ET",
+        `BT /C1 10 Tf 1 0 0 1 312 640 Tm <${hexPayload}>Tj ET`,
+      ].join("\n"),
+      "latin1",
+    ),
+  );
+
+  const twoColPdf = Buffer.concat([
+    Buffer.from("1 0 obj << /Type /Font /ToUnicode 2 0 R >> endobj\n", "latin1"),
+    Buffer.from("3 0 obj << /Resources << /Font << /C1 1 0 R >> >> >> endobj\n", "latin1"),
+    Buffer.from("2 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    cidCMap,
+    Buffer.from("\nendstream\nendobj\n", "latin1"),
+    Buffer.from("4 0 obj << /Filter /FlateDecode >>\nstream\n", "latin1"),
+    twoColStream,
+    Buffer.from("\nendstream\nendobj\n%%EOF", "latin1"),
+  ]);
+
+  const extracted = await extractTextFromPdfBuffer(new Uint8Array(twoColPdf));
+  const joined = extracted.join("\n");
+  assert.match(joined, /Multi-Column Paper Benchmark Title For Testing/);
+  assert.match(joined, /Results across all methods demonstrate reliable accuracy gains on real benchmarks\./);
+  const idxIntro = joined.indexOf("1 Introduction");
+  const idxLeftCont = joined.indexOf("Left column continues directly down");
+  const idxRightHead = joined.indexOf("2 Experimental Setup");
+  assert.ok(idxIntro >= 0 && idxLeftCont > idxIntro && idxRightHead > idxLeftCont, `Expected left column before right column, got:\n${joined}`);
 });
 
 test("fetchArxivHtmlParagraphs, fetchEuropePmcParagraphs, and fetchPdfForBrowserView handle valid and blocked responses", async () => {

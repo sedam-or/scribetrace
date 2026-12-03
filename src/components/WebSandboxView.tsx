@@ -308,10 +308,17 @@ export function WebSandboxView({
       onTrackEvent?.("pdf_dropped");
       handlePaperUpdate(baseState);
 
+      const alreadyExtracted =
+        Boolean(existing?.sourceLabel?.includes("Full Text")) &&
+        (existing?.bodyParagraphs.length ?? 0) >= 2;
+      if (alreadyExtracted) {
+        return;
+      }
+
       try {
         const buffer = new Uint8Array(await file.arrayBuffer());
         const extracted = await extractTextFromPdfBuffer(buffer);
-        if (extracted.length >= 2 && (!existing || existing.highlights.length === 0)) {
+        if (extracted.length >= 2 && (!existing || existing.bodyParagraphs.length <= 1 || existing.highlights.length === 0)) {
           handlePaperUpdate({
             ...baseState,
             sourceLabel: "Local PDF (Full Text)",

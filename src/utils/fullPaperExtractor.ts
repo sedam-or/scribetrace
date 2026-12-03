@@ -261,21 +261,67 @@ async function tryDecompressStream(rawBytes: Uint8Array, format: "deflate" | "de
   }
 }
 
-function decodePdfLiteralString(raw: string): string {
+interface PdfToUnicodeCMap {
+  keyHexWidth: number;
+  map: Map<string, string>;
+}
+
+interface PlacedPdfSpan {
+  x: number;
+  y: number;
+  fontSize: number;
+  widthEstimate: number;
+  text: string;
+}
+
+function decodeHexToUtf16Text(hex: string): string {
+  const clean = hex.replace(/[^0-9a-fA-F]/g, "");
+  if (!clean || clean.length % 2 !== 0) return "";
+  if (clean.length === 2) {
+    const code = Number.parseInt(clean, 16);
+    return code >= 0x20 ? String.fromCharCode(code) : "";
+  }
   let out = "";
+  for (let i = 0; i + 3 < clean.length; i += 4) {
+    const unit = Number.parseInt(clean.slice(i, i + 4), 16);
+    if (unit > 0) out += String.fromCharCode(unit);
+  }
+  return out;
+}
+
+function decodePdfLiteralString(raw: string, fontCMap?: PdfToUnicodeCMap | null): string {
+  let out = "";
+  const byteCMap = fontCMap && fontCMap.keyHexWidth === 2 ? fontCMap.map : null;
+
+  const pushByte = (byteVal: number, literalFallback: string) => {
+    if (byteCMap) {
+      const key = byteVal.toString(16).toUpperCase().padStart(2, "0");
+      const mapped = byteCMap.get(key);
+      if (mapped !== undefined) {
+        out += mapped;
+        return;
+      }
+    }
+    if (byteVal === 0o02 || byteVal === 0o14) out += "fi";
+    else if (byteVal === 0o03 || byteVal === 0o15) out += "fl";
+    else if (byteVal === 0o13) out += "ff";
+    else if (byteVal === 0o16) out += "ffi";
+    else if (byteVal === 0o17) out += "ffl";
+    else if (literalFallback) out += literalFallback;
+    else if (byteVal >= 0x20 && byteVal <= 0x7e) out += String.fromCharCode(byteVal);
+  };
+
   for (let i = 0; i < raw.length; i += 1) {
     const ch = raw[i]!;
     if (ch !== "\\") {
-      out += ch;
+      pushByte(ch.charCodeAt(0) & 0xff, ch);
       continue;
     }
     const next = raw[i + 1];
     if (next === undefined) break;
     i += 1;
-    if (next === "n") out += " ";
-    else if (next === "r") out += " ";
-    else if (next === "t") out += " ";
-    else if (next === "(" || next === ")" || next === "\\") out += next;
+    if (next === "n" || next === "r" || next === "t") out += " ";
+    else if (next === "(" || next === ")" || next === "\\") pushByte(next.charCodeAt(0), next);
     else if (next >= "0" && next <= "7") {
       let oct = next;
       if (raw[i + 1] && raw[i + 1]! >= "0" && raw[i + 1]! <= "7") {
@@ -286,58 +332,323 @@ function decodePdfLiteralString(raw: string): string {
           i += 1;
         }
       }
-      const code = Number.parseInt(oct, 8);
-      if (code === 0o02 || code === 0o14) out += "fi";
-      else if (code === 0o03 || code === 0o15) out += "fl";
-      else if (code === 0o13) out += "ff";
-      else if (code === 0o16) out += "ffi";
-      else if (code === 0o17) out += "ffl";
-      else if (code >= 0x20 && code <= 0x7e) out += String.fromCharCode(code);
+      pushByte(Number.parseInt(oct, 8), "");
     } else if (next === "\r" || next === "\n") {
       // Escaped line continuation
     } else {
-      out += next;
+      pushByte(next.charCodeAt(0) & 0xff, next);
     }
   }
   return out;
 }
 
-function parsePdfTextOperators(streamText: string): string[] {
-  const lines: string[] = [];
-  let currentLine = "";
+function decodePdfHexString(rawHex: string, activeCMap?: PdfToUnicodeCMap | null): string {
+  const clean = rawHex.replace(/\s+/g, "").toUpperCase();
+  if (!clean) return "";
 
-  const pushLine = () => {
-    const trimmed = currentLine.replace(/\s+/g, " ").trim();
-    if (trimmed.length > 0) lines.push(trimmed);
-    currentLine = "";
-  };
+  const step = activeCMap?.keyHexWidth ?? (clean.length % 4 === 0 ? 4 : 2);
+  let out = "";
+  for (let i = 0; i + step <= clean.length; i += step) {
+    const key = clean.slice(i, i + step);
+    const mapped = activeCMap?.map.get(key);
+    if (mapped !== undefined) {
+      out += mapped;
+    } else {
+      const code = Number.parseInt(key, 16);
+      if (code >= 0x20 && code <= 0xffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        out += String.fromCharCode(code);
+      }
+    }
+  }
+  return out;
+}
 
-  for (const btMatch of streamText.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)) {
-    const block = btMatch[1] ?? "";
-    for (const opMatch of block.matchAll(/\[((?:\\.|[^\]])*)\]\s*TJ|\(((?:\\.|[^\\)])*)\)\s*(?:Tj|'|")|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(?:Td|TD)\b/g)) {
-      if (opMatch[1] !== undefined) {
-        for (const token of opMatch[1].matchAll(/\(((?:\\.|[^\\)])*)\)|(-?\d+(?:\.\d+)?)/g)) {
-          if (token[1] !== undefined) {
-            currentLine += decodePdfLiteralString(token[1]);
-          } else if (token[2] !== undefined && Number(token[2]) < -160) {
-            currentLine += " ";
-          }
+/**
+ * Parses PDF `/ToUnicode` CMap `beginbfchar` and `beginbfrange` sections into lookup entries.
+ */
+export function parseToUnicodeCMap(cmapText: string): PdfToUnicodeCMap | null {
+  if (!cmapText.includes("beginbfchar") && !cmapText.includes("beginbfrange")) {
+    return null;
+  }
+
+  const map = new Map<string, string>();
+  let keyHexWidth = 0;
+
+  for (const section of cmapText.matchAll(/\d+\s+beginbfchar\s+([\s\S]*?)\s+endbfchar/g)) {
+    const body = section[1] ?? "";
+    for (const pair of body.matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) {
+      const src = pair[1]!.toUpperCase();
+      const dst = decodeHexToUtf16Text(pair[2]!);
+      if (src.length >= 2 && dst) {
+        if (!keyHexWidth) keyHexWidth = src.length;
+        map.set(src, dst);
+      }
+    }
+  }
+
+  for (const section of cmapText.matchAll(/\d+\s+beginbfrange\s+([\s\S]*?)\s+endbfrange/g)) {
+    const body = section[1] ?? "";
+    for (const entry of body.matchAll(
+      /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(?:\[([^\]]+)\]|<([0-9a-fA-F]+)>)/g,
+    )) {
+      const startHex = entry[1]!.toUpperCase();
+      const endHex = entry[2]!.toUpperCase();
+      const startCode = Number.parseInt(startHex, 16);
+      const endCode = Number.parseInt(endHex, 16);
+      const width = startHex.length;
+      if (!keyHexWidth) keyHexWidth = width;
+      if (!Number.isFinite(startCode) || !Number.isFinite(endCode) || endCode < startCode || endCode - startCode > 512) {
+        continue;
+      }
+
+      if (entry[3] !== undefined) {
+        const targets = [...entry[3].matchAll(/<([0-9a-fA-F]+)>/g)].map((m) => decodeHexToUtf16Text(m[1]!));
+        for (let offset = 0; offset <= endCode - startCode && offset < targets.length; offset += 1) {
+          const codeHex = (startCode + offset).toString(16).toUpperCase().padStart(width, "0");
+          const ch = targets[offset];
+          if (ch) map.set(codeHex, ch);
         }
-      } else if (opMatch[2] !== undefined) {
-        currentLine += `${decodePdfLiteralString(opMatch[2])} `;
-      } else if (opMatch[4] !== undefined) {
-        const dy = Math.abs(Number(opMatch[4]));
-        if (dy > 5) {
-          pushLine();
-        } else {
-          currentLine += " ";
+      } else if (entry[4] !== undefined) {
+        let targetCode = Number.parseInt(entry[4], 16);
+        for (let offset = 0; offset <= endCode - startCode; offset += 1) {
+          const codeHex = (startCode + offset).toString(16).toUpperCase().padStart(width, "0");
+          const valHex = (targetCode + offset).toString(16).toUpperCase().padStart(entry[4].length, "0");
+          const ch = decodeHexToUtf16Text(valHex);
+          if (ch) map.set(codeHex, ch);
         }
       }
     }
-    pushLine();
   }
 
+  return map.size > 0 ? { keyHexWidth: keyHexWidth || 4, map } : null;
+}
+
+function mergeCMaps(cmaps: Iterable<PdfToUnicodeCMap>): PdfToUnicodeCMap | null {
+  const merged = new Map<string, string>();
+  let keyHexWidth = 0;
+  for (const cmap of cmaps) {
+    if (!keyHexWidth) keyHexWidth = cmap.keyHexWidth;
+    for (const [k, v] of cmap.map.entries()) {
+      if (!merged.has(k)) merged.set(k, v);
+    }
+  }
+  return merged.size > 0 ? { keyHexWidth: keyHexWidth || 4, map: merged } : null;
+}
+
+function resolveFontCMapMappings(
+  rawPdfText: string,
+  objectCMapByNum: Map<number, PdfToUnicodeCMap>,
+): Map<string, PdfToUnicodeCMap> {
+  const fontObjToCMapObj = new Map<number, number>();
+  for (const m of rawPdfText.matchAll(/(\d+)\s+\d+\s+obj\b([\s\S]{0,900}?)\/ToUnicode\s+(\d+)\s+\d+\s+R/g)) {
+    fontObjToCMapObj.set(Number(m[1]), Number(m[3]));
+  }
+
+  const fontNameToCMap = new Map<string, PdfToUnicodeCMap>();
+  for (const refMatch of rawPdfText.matchAll(/(\/[A-Za-z0-9_+.-]+)\s+(\d+)\s+\d+\s+R/g)) {
+    const fontName = refMatch[1]!;
+    const targetObj = Number(refMatch[2]);
+    const cmapObj = fontObjToCMapObj.get(targetObj) ?? (objectCMapByNum.has(targetObj) ? targetObj : undefined);
+    if (cmapObj !== undefined) {
+      const resolved = objectCMapByNum.get(cmapObj);
+      if (resolved && !fontNameToCMap.has(fontName)) {
+        fontNameToCMap.set(fontName, resolved);
+      }
+    }
+  }
+  return fontNameToCMap;
+}
+
+function parsePdfTextSpans(
+  streamText: string,
+  fontNameToCMap: Map<string, PdfToUnicodeCMap>,
+  fallbackCMap: PdfToUnicodeCMap | null,
+): PlacedPdfSpan[] {
+  const spans: PlacedPdfSpan[] = [];
+  const tokenRegex =
+    /(\/[A-Za-z0-9_+.-]+)\s+(-?\d+(?:\.\d+)?)\s+Tf\b|(-?\d+(?:\.\d+)?)\s+TL\b|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+Tm\b|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(Td|TD)\b|\bT\*\b|\[((?:\((?:\\.|[^\\)])*\)|<[0-9a-fA-F\s]+>|[^()\]])+)\]\s*TJ|\(((?:\\.|[^\\)])*)\)\s*(Tj|'|")|<([0-9a-fA-F\s]+)>\s*(Tj|'|")/g;
+
+  for (const btMatch of streamText.matchAll(/\bBT\b([\s\S]*?)\bET\b/g)) {
+    const block = btMatch[1] ?? "";
+    let x = 0;
+    let y = 0;
+    let lineStartX = 0;
+    let leading = 12;
+    let fontSize = 10;
+    let activeFontName = "";
+
+    const pushSpan = (rawText: string) => {
+      const cleaned = rawText.replace(/\s+/g, " ");
+      if (cleaned.trim().length > 0) {
+        const estWidth = Math.max(4, cleaned.length * (fontSize * 0.4));
+        spans.push({ x, y, fontSize, widthEstimate: estWidth, text: cleaned });
+        x += estWidth;
+      }
+    };
+
+    for (const m of block.matchAll(tokenRegex)) {
+      if (m[1] !== undefined) {
+        activeFontName = m[1];
+        fontSize = Math.max(5, Math.abs(Number(m[2])) || 10);
+      } else if (m[3] !== undefined) {
+        leading = Math.abs(Number(m[3])) || 12;
+      } else if (m[8] !== undefined && m[9] !== undefined) {
+        x = Number(m[8]);
+        y = Number(m[9]);
+        lineStartX = x;
+      } else if (m[10] !== undefined && m[11] !== undefined) {
+        const dx = Number(m[10]);
+        const dy = Number(m[11]);
+        lineStartX += dx;
+        x = lineStartX;
+        y += dy;
+        if (m[12] === "TD" && dy !== 0) {
+          leading = Math.abs(dy);
+        }
+      } else if (m[0] === "T*") {
+        x = lineStartX;
+        y -= leading;
+      } else if (m[13] !== undefined) {
+        const fontCMap = fontNameToCMap.get(activeFontName);
+        const hexCMap = fontCMap ?? fallbackCMap;
+        let lineChunk = "";
+        for (const inner of m[13].matchAll(/\(((?:\\.|[^\\)])*)\)|<([0-9a-fA-F\s]+)>|(-?\d+(?:\.\d+)?)/g)) {
+          if (inner[1] !== undefined) {
+            lineChunk += decodePdfLiteralString(inner[1], fontCMap);
+          } else if (inner[2] !== undefined) {
+            lineChunk += decodePdfHexString(inner[2], hexCMap);
+          } else if (inner[3] !== undefined && Number(inner[3]) < -160) {
+            lineChunk += " ";
+          }
+        }
+        pushSpan(lineChunk);
+      } else if (m[14] !== undefined) {
+        if (m[15] === "'" || m[15] === '"') {
+          x = lineStartX;
+          y -= leading;
+        }
+        const fontCMap = fontNameToCMap.get(activeFontName);
+        pushSpan(decodePdfLiteralString(m[14], fontCMap));
+      } else if (m[16] !== undefined) {
+        if (m[17] === "'" || m[17] === '"') {
+          x = lineStartX;
+          y -= leading;
+        }
+        const hexCMap = fontNameToCMap.get(activeFontName) ?? fallbackCMap;
+        pushSpan(decodePdfHexString(m[16], hexCMap));
+      }
+    }
+  }
+
+  return spans;
+}
+
+function mergeSameYSpansToLines(spans: PlacedPdfSpan[]): string[] {
+  if (spans.length === 0) return [];
+  const yBuckets: PlacedPdfSpan[][] = [];
+  const sortedByY = [...spans].sort((a, b) => b.y - a.y || a.x - b.x);
+  for (const span of sortedByY) {
+    const lastBucket = yBuckets.at(-1);
+    if (lastBucket && Math.abs(lastBucket[0]!.y - span.y) <= 2.5) {
+      lastBucket.push(span);
+    } else {
+      yBuckets.push([span]);
+    }
+  }
+
+  const lines: string[] = [];
+  for (const bucket of yBuckets) {
+    bucket.sort((a, b) => a.x - b.x);
+    let currentX = bucket[0]!.x;
+    let currentEnd = bucket[0]!.x + bucket[0]!.widthEstimate;
+    let currentText = bucket[0]!.text;
+    let avgFont = bucket[0]!.fontSize;
+
+    for (let i = 1; i < bucket.length; i += 1) {
+      const next = bucket[i]!;
+      const gap = next.x - currentEnd;
+      if (gap > Math.max(14, avgFont * 1.3) && next.x - currentX >= 150) {
+        const clean = currentText.replace(/\s+/g, " ").trim();
+        if (clean) lines.push(clean);
+        currentX = next.x;
+        currentEnd = next.x + next.widthEstimate;
+        currentText = next.text;
+        avgFont = next.fontSize;
+      } else {
+        currentText += (gap > 2.5 && !currentText.endsWith(" ") && !next.text.startsWith(" ") ? " " : "") + next.text;
+        currentEnd = Math.max(currentEnd, next.x + next.widthEstimate);
+      }
+    }
+    const clean = currentText.replace(/\s+/g, " ").trim();
+    if (clean) lines.push(clean);
+  }
   return lines;
+}
+
+function detectRightColumnMarginX(spans: PlacedPdfSpan[]): number | null {
+  if (spans.length < 6) return null;
+  const minX = Math.min(...spans.map((s) => s.x));
+  const candidates = spans.filter((s) => s.x >= minX + 140);
+  if (candidates.length < 3) return null;
+
+  let bestCenter: number | null = null;
+  let bestScore = 0;
+
+  for (const cand of candidates) {
+    const rightGroup = spans.filter((s) => Math.abs(s.x - cand.x) <= 10);
+    const distinctRightY = new Set(rightGroup.map((s) => Math.round(s.y / 3)));
+    if (distinctRightY.size < 3) continue;
+
+    const gutterX = cand.x - 10;
+    const leftGroup = spans.filter((s) => s.x < gutterX - 24);
+    const distinctLeftY = new Set(leftGroup.map((s) => Math.round(s.y / 3)));
+    if (distinctLeftY.size < 3) continue;
+
+    let sharedRows = 0;
+    for (const ly of distinctLeftY) {
+      if (distinctRightY.has(ly) || distinctRightY.has(ly - 1) || distinctRightY.has(ly + 1)) {
+        sharedRows += 1;
+      }
+    }
+    if (sharedRows < 2) continue;
+
+    const score = distinctRightY.size + distinctLeftY.size + sharedRows;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCenter = Math.min(...rightGroup.map((s) => s.x));
+    }
+  }
+
+  return bestCenter;
+}
+
+function orderPageSpansToLines(spans: PlacedPdfSpan[]): string[] {
+  if (spans.length === 0) return [];
+
+  const rightMarginX = detectRightColumnMarginX(spans);
+  if (rightMarginX !== null) {
+    const minX = Math.min(...spans.map((s) => s.x));
+    const gutterX = rightMarginX - 8;
+    const rightSpans = spans.filter((s) => s.x >= gutterX);
+    const rightTopY = Math.max(...rightSpans.map((s) => s.y));
+
+    const headerWide = spans.filter(
+      (s) =>
+        s.x < gutterX &&
+        s.y > rightTopY + 8 &&
+        (s.x + s.widthEstimate > gutterX + 15 || s.x > minX + 28),
+    );
+    const headerSet = new Set(headerWide);
+    const leftSpans = spans.filter((s) => !headerSet.has(s) && s.x < gutterX);
+
+    return [
+      ...mergeSameYSpansToLines(headerWide),
+      ...mergeSameYSpansToLines(leftSpans),
+      ...mergeSameYSpansToLines(rightSpans),
+    ];
+  }
+
+  return mergeSameYSpansToLines(spans);
 }
 
 function mergePdfLinesIntoParagraphs(lines: string[]): string[] {
@@ -375,12 +686,14 @@ function mergePdfLinesIntoParagraphs(lines: string[]): string[] {
 
 /**
  * Extracts readable paragraphs from an uncompressed or Flate-compressed PDF `Uint8Array`
- * without external dependencies (`DecompressionStream`).
+ * without external dependencies (`DecompressionStream`), supporting `/ToUnicode` CMaps
+ * (`beginbfchar`/`beginbfrange`), CID hex strings, and coordinate-ordered multi-column pages.
  */
 export async function extractTextFromPdfBuffer(bytes: Uint8Array): Promise<string[]> {
   const decoder = new TextDecoder("latin1");
   const rawLatin = decoder.decode(bytes);
-  const allLines: string[] = [];
+  const objectCMapByNum = new Map<number, PdfToUnicodeCMap>();
+  const pageStreams: string[] = [];
 
   let cursor = 0;
   let inspectedStreams = 0;
@@ -399,6 +712,11 @@ export async function extractTextFromPdfBuffer(bytes: Uint8Array): Promise<strin
 
     const endIdx = rawLatin.indexOf("endstream", dataStart);
     if (endIdx < 0) break;
+
+    const headerWindow = rawLatin.slice(Math.max(0, streamIdx - 240), streamIdx);
+    const objNumMatch = [...headerWindow.matchAll(/(\d+)\s+\d+\s+obj\b/g)].at(-1);
+    const objNum = objNumMatch ? Number(objNumMatch[1]) : inspectedStreams + 10_000;
+
     cursor = endIdx + 9;
     inspectedStreams += 1;
 
@@ -409,27 +727,47 @@ export async function extractTextFromPdfBuffer(bytes: Uint8Array): Promise<strin
     const streamSlice = bytes.subarray(dataStart, trimEnd);
     if (streamSlice.byteLength === 0 || streamSlice.byteLength > 1_000_000) continue;
 
-    let textCandidate = "";
+    let candidate = "";
     const directSlice = decoder.decode(streamSlice);
-    if (directSlice.includes("BT") && (directSlice.includes("Tj") || directSlice.includes("TJ"))) {
-      textCandidate = directSlice;
-    } else {
-      const header = streamSlice[0];
-      if (header === 0x78) {
-        const inflated = await tryDecompressStream(streamSlice, "deflate");
-        if (inflated) {
-          const decoded = decoder.decode(inflated);
-          if (decoded.includes("BT") && (decoded.includes("Tj") || decoded.includes("TJ"))) {
-            textCandidate = decoded;
-          }
+    if (
+      directSlice.includes("beginbfchar") ||
+      directSlice.includes("beginbfrange") ||
+      (directSlice.includes("BT") && (directSlice.includes("Tj") || directSlice.includes("TJ")))
+    ) {
+      candidate = directSlice;
+    } else if (streamSlice[0] === 0x78) {
+      const inflated = await tryDecompressStream(streamSlice, "deflate");
+      if (inflated) {
+        const decoded = decoder.decode(inflated);
+        if (
+          decoded.includes("beginbfchar") ||
+          decoded.includes("beginbfrange") ||
+          (decoded.includes("BT") && (decoded.includes("Tj") || decoded.includes("TJ")))
+        ) {
+          candidate = decoded;
         }
       }
     }
 
-    if (textCandidate) {
-      allLines.push(...parsePdfTextOperators(textCandidate));
-      if (allLines.length >= 2000) break;
+    if (!candidate) continue;
+
+    const cmap = parseToUnicodeCMap(candidate);
+    if (cmap) {
+      objectCMapByNum.set(objNum, cmap);
     }
+    if (candidate.includes("BT") && (candidate.includes("Tj") || candidate.includes("TJ"))) {
+      pageStreams.push(candidate);
+    }
+  }
+
+  const fontNameToCMap = resolveFontCMapMappings(rawLatin, objectCMapByNum);
+  const fallbackCMap = mergeCMaps(objectCMapByNum.values());
+  const allLines: string[] = [];
+
+  for (const streamText of pageStreams) {
+    const spans = parsePdfTextSpans(streamText, fontNameToCMap, fallbackCMap);
+    allLines.push(...orderPageSpansToLines(spans));
+    if (allLines.length >= 2500) break;
   }
 
   return mergePdfLinesIntoParagraphs(allLines);
