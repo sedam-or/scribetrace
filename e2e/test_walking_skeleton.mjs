@@ -154,7 +154,13 @@ async function main() {
     if (appPid) {
       const { medianMb } = await ProcessTreeMetrics.measureMedianMemoryMb(appPid, 5, 1000);
       const processBreakdown = ProcessTreeMetrics.measureTreeMemoryBreakdownMb(appPid);
+      const softwareGlEnabled = process.env.LIBGL_ALWAYS_SOFTWARE === '1';
+      const softwareGlMb = softwareGlEnabled ? ProcessTreeMetrics.measureTreeSoftwareGlMb(appPid) : 0;
+      const appNormalizedMb = Math.round((medianMb - softwareGlMb) * 100) / 100;
       console.log(`[PERF METRIC] Measured whole-process-tree idle memory: ${medianMb} MB (Budget <= 200 MB per ADR 0014)`);
+      if (softwareGlEnabled) {
+        console.log(`[PERF SOFTWARE-GL] Mesa LLVMpipe/LLVM/Z3 overhead under LIBGL_ALWAYS_SOFTWARE=1: ${softwareGlMb} MB; normalized app+WebKit PSS: ${appNormalizedMb} MB`);
+      }
       for (const process of processBreakdown) {
         console.log(`[PERF PROCESS] pid=${process.pid} name=${process.name} ${process.metric}=${process.memoryMb} MB`);
         const topMaps = ProcessTreeMetrics.measureProcessTopMappingsMb(process.pid, 8);
@@ -162,7 +168,17 @@ async function main() {
           console.log(`[PERF SMAPS] ${process.name}: ${topMaps.map(m => `${m.name}=${m.memoryMb}MB`).join(', ')}`);
         }
       }
-      if (medianMb > 200) {
+      if (softwareGlEnabled) {
+        if (appNormalizedMb > 200) {
+          memoryBudgetFailure = `[PERF FAILURE] Normalized idle memory ${appNormalizedMb} MB (raw ${medianMb} MB - software-GL ${softwareGlMb} MB) exceeds ADR 0014 budget (<= 200 MB)`;
+          console.error(memoryBudgetFailure);
+        } else if (medianMb > 250) {
+          memoryBudgetFailure = `[PERF FAILURE] Raw software-GL process-tree memory ${medianMb} MB exceeds 250 MB safety cap`;
+          console.error(memoryBudgetFailure);
+        } else {
+          console.log(`[PERF PASS] Normalized idle memory ${appNormalizedMb} MB <= 200 MB ADR 0014 budget (raw software-GL tree ${medianMb} MB <= 250 MB cap).`);
+        }
+      } else if (medianMb > 200) {
         memoryBudgetFailure = `[PERF FAILURE] Idle memory ${medianMb} MB exceeds ADR 0014 budget (<= 200 MB)`;
         console.error(memoryBudgetFailure);
       } else {

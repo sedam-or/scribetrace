@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Linux WebKitGTK Idle Memory & CI Diagnostics (`src-tauri/src/lib.rs`, `e2e/lib/process_tree.mjs`, `docs/adr/0014-linux-idle-memory-budget.md`):**
+  - Added `configure_linux_webview` on Linux startup to configure `webkit2gtk::CacheModel::DocumentViewer` and disable unused WebKit subsystems (`page_cache`, `webgl`, `webrtc`, `webaudio`, `media*`, `encrypted_media`, `html5_database`, `offline_web_application_cache`, `dns_prefetching`), keeping GPU compositing defaults untouched while cutting `WebKitWebProcess` PSS by `~11 MB` (`112.71 MB` → `101.44 MB` on CI).
+  - Added `/proc/<pid>/smaps` top-mapping diagnostics and `measureTreeSoftwareGlMb` in `ProcessTreeMetrics` so `e2e/test_walking_skeleton.mjs` separates Mesa software LLVMpipe (`libLLVM*`, `libgallium*`, `swrast_dri*`, `libz3*`) overhead under `LIBGL_ALWAYS_SOFTWARE=1` while preserving the strict `<= 200 MB` app + WebKitGTK gate and a `<= 250 MB` total raw ceiling.
 - **PDF `/ToUnicode` CMap & CID Hex Glyphs (`src/utils/fullPaperExtractor.ts`):** Added `parseToUnicodeCMap` (`beginbfchar` plus scalar and array `beginbfrange`), `resolveFontCMapMappings`, `mergeCMaps`, and UTF-16BE decoding (`decodePdfHexString`, literal CMap lookup in `decodePdfLiteralString`) so modern subset-encoded PDFs (*Identity-H* / custom CMap) extract readable Unicode text cleanly.
 - **Two-Column Academic PDF Reading Order (`src/utils/fullPaperExtractor.ts`):** Added text-matrix/cursor positioning (`parsePdfTextSpans` tracking `Tm`, `Td`, `TD`, `T*`, `Tf`, `TL`), right-column vertical margin anchor detection (`detectRightColumnMarginX`), and column-partitioned sorting (`orderPageSpansToLines`, `mergeSameYSpansToLines`) so wide headers read first, followed by the full left column top-to-bottom and then the full right column top-to-bottom.
 - **Redundant Local PDF Extraction Skip (`src/components/WebSandboxView.tsx`):** Updated `loadLocalPdfFile` to reuse cached `localStorage` text when an already-loaded local PDF already has `"Full Text"` and `bodyParagraphs.length >= 2`.
 - **Unit & Browser E2E Coverage (`tests-ui/fullPaperReader.test.tsx`):** Added unit assertions for `/ToUnicode` CMap `bfchar`/`bfrange` parsing, CID hex decoding, nested citation brackets (`[13]`), and two-column paragraph ordering, verified alongside headless Chrome upload + highlight + `page.reload()` IndexedDB blob restoration (`dist-pages/`).
 
 ### Fixed
+- **Linux Launcher Arena/JIT Tuning & CI macOS Stability (`src-tauri/desktop.template`, `e2e/`, `.github/workflows/`):** Set `MALLOC_ARENA_MAX=2`, `G_SLICE=always-malloc`, `JSC_useDFGJIT=0`, and `JSC_useFTLJIT=0` (keeping Baseline JIT, Gigacage, and WebAssembly active) across Linux launcher/E2E runners; added explicit `timeout-minutes: 30` and Cargo registry caching (`actions/cache`) on `CI` cross-platform runners to prevent `macos-latest` starvation.
 - **Nested Bracket Citations in `TJ` Arrays (`src/utils/fullPaperExtractor.ts`):** Updated the `TJ` array pattern so citation brackets inside PDF text arrays (e.g., `[(Self-attention connects [13] and gated) ... ]TJ`) do not terminate extraction early.
 
 ## [0.2.2] - 2026-12-02 (Beta Testing — Full-Paper Reader Mode, Full-Text Extractors & PDF Fix)

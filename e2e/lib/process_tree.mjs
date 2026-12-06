@@ -167,6 +167,38 @@ export class ProcessTreeMetrics {
   }
 
   /**
+   * Computes PSS (MB) attributable strictly to Mesa software LLVMpipe libraries
+   * (`libLLVM*`, `libgallium*`, `swrast_dri*`, `libz3*`) when LIBGL_ALWAYS_SOFTWARE=1
+   * is active under headless Xvfb, separating software-GL tax from app/WebKit footprint.
+   * @param {number} rootPid
+   * @returns {number} Software-GL library PSS in MB.
+   */
+  static measureTreeSoftwareGlMb(rootPid) {
+    if (process.platform !== 'linux') return 0;
+    const pids = this.getProcessTreePids(rootPid);
+    let totalKb = 0;
+    for (const pid of pids) {
+      try {
+        const smaps = readFileSync(`/proc/${pid}/smaps`, 'utf-8');
+        let curBase = '';
+        for (const line of smaps.split('\n')) {
+          if (/^[0-9a-f]+-[0-9a-f]+\s/.test(line)) {
+            const seg = line.trim().split(/\s+/);
+            const full = seg.length >= 6 ? seg.slice(5).join(' ') : '';
+            curBase = full.includes('/') ? full.split('/').pop() : full;
+          } else if (line.startsWith('Pss:') && /^(?:libLLVM|libgallium|swrast_dri|libz3)/i.test(curBase)) {
+            const match = line.match(/Pss:\s+(\d+)\s+kB/);
+            if (match) totalKb += parseInt(match[1], 10);
+          }
+        }
+      } catch {
+        // Process exited cleanly before sampling finished
+      }
+    }
+    return Math.round((totalKb / 1024) * 100) / 100;
+  }
+
+  /**
    * Executes the standardized 5-sample 1-second median measurement.
    * @param {number} rootPid
    * @param {number} samples Number of samples (default 5).
