@@ -3,7 +3,7 @@ Categories={{categories}}
 {{#if comment}}
 Comment={{comment}}
 {{/if}}
-Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 {{exec}} %U
+Exec=env MALLOC_ARENA_MAX=2 G_SLICE=always-malloc WEBKIT_DISABLE_DMABUF_RENDERER=1 JSC_useDFGJIT=0 JSC_useFTLJIT=0 {{exec}} %U
 Icon={{icon}}
 Name={{name}}
 Terminal=false

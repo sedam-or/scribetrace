@@ -98,7 +98,11 @@ export class HarnessManager {
       env: {
         ...process.env,
         NO_AT_BRIDGE: '1',
+        MALLOC_ARENA_MAX: '2',
+        G_SLICE: 'always-malloc',
         WEBKIT_DISABLE_DMABUF_RENDERER: '1',
+        JSC_useDFGJIT: '0',
+        JSC_useFTLJIT: '0',
         LIBGL_ALWAYS_SOFTWARE: '1'
       }
     });

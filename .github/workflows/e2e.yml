@@ -71,7 +71,11 @@ jobs:
       - name: Run Linux E2E Test Suite under Xvfb
         shell: bash
         env:
+          MALLOC_ARENA_MAX: "2"
+          G_SLICE: "always-malloc"
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+          JSC_useDFGJIT: "0"
+          JSC_useFTLJIT: "0"
           NO_AT_BRIDGE: "1"
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |

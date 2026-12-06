@@ -54,9 +54,49 @@ pub fn register_with_session<R: tauri::Runtime>(
         ])
 }
 
+/// Reduces idle RSS/PSS on Linux by tuning WebKitGTK caches and disabling unused subsystems (WebGL,
+/// WebAudio, media pipelines) while leaving GPU acceleration intact unless software GL is active.
+#[cfg(target_os = "linux")]
+fn configure_linux_webview(app: &mut tauri::App) {
+    use tauri::Manager;
+    use webkit2gtk::{
+        CacheModel, HardwareAccelerationPolicy, SettingsExt, WebContextExt, WebViewExt,
+    };
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.with_webview(|platform_webview| {
+        let webview = platform_webview.inner();
+        if let Some(ctx) = webview.context() {
+            ctx.set_cache_model(CacheModel::DocumentViewer);
+        }
+        if let Some(settings) = WebViewExt::settings(&webview) {
+            settings.set_enable_page_cache(false);
+            settings.set_enable_webgl(false);
+            settings.set_enable_webaudio(false);
+            settings.set_enable_media(false);
+            settings.set_enable_media_capabilities(false);
+            settings.set_enable_mediasource(false);
+            settings.set_enable_media_stream(false);
+            settings.set_enable_dns_prefetching(false);
+            if std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some() {
+                settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
+            }
+        }
+    });
+}
+
 /// Builds the app and runs it until the window closes.
 pub fn run(context: tauri::Context) {
-    let result = register(tauri::Builder::default(), ZOTERO_PORT).run(context);
+    let builder = register(tauri::Builder::default(), ZOTERO_PORT);
+    #[cfg(target_os = "linux")]
+    let builder = builder.setup(|app| {
+        configure_linux_webview(app);
+        Ok(())
+    });
+
+    let result = builder.run(context);
     if let Err(err) = result {
         eprintln!("ScribeTrace failed to start: {err}");
         std::process::exit(1);

@@ -16,7 +16,11 @@ cd "$ROOT_DIR"
 
 # Environment tuning for headless WebKitGTK under Xvfb (ADR 0014)
 export NO_AT_BRIDGE=1
+export MALLOC_ARENA_MAX=2
+export G_SLICE=always-malloc
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
+export JSC_useDFGJIT=0
+export JSC_useFTLJIT=0
 export LIBGL_ALWAYS_SOFTWARE=1
 
 echo "=== ScribeTrace Linux End-to-End Test Runner ==="
