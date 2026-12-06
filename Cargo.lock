@@ -2951,6 +2951,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tempfile",
+ "webkit2gtk",
  "zotero-standin",
 ]
 
