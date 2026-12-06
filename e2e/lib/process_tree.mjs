@@ -133,6 +133,40 @@ export class ProcessTreeMetrics {
   }
 
   /**
+   * Summarizes the top PSS memory mappings from /proc/<pid>/smaps on Linux.
+   * @param {number} pid
+   * @param {number} limit
+   * @returns {Array<{name: string, memoryMb: number}>}
+   */
+  static measureProcessTopMappingsMb(pid, limit = 8) {
+    if (process.platform !== 'linux') return [];
+    try {
+      const smaps = readFileSync(`/proc/${pid}/smaps`, 'utf-8');
+      const buckets = new Map();
+      let curName = '[anon]';
+      for (const line of smaps.split('\n')) {
+        if (/^[0-9a-f]+-[0-9a-f]+\s/.test(line)) {
+          const seg = line.trim().split(/\s+/);
+          curName = seg.length >= 6 ? seg.slice(5).join(' ') : '[anon]';
+          if (curName.startsWith('memfd:')) curName = '[memfd]';
+          if (curName.includes('/')) curName = curName.split('/').pop();
+        } else if (line.startsWith('Pss:')) {
+          const match = line.match(/Pss:\s+(\d+)\s+kB/);
+          if (match) {
+            buckets.set(curName, (buckets.get(curName) || 0) + parseInt(match[1], 10));
+          }
+        }
+      }
+      return Array.from(buckets.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, limit)
+        .map(([name, kb]) => ({ name, memoryMb: Math.round((kb / 1024) * 100) / 100 }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
    * Executes the standardized 5-sample 1-second median measurement.
    * @param {number} rootPid
    * @param {number} samples Number of samples (default 5).

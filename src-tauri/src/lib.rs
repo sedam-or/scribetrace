@@ -54,14 +54,12 @@ pub fn register_with_session<R: tauri::Runtime>(
         ])
 }
 
-/// Reduces idle RSS/PSS on Linux by tuning WebKitGTK caches and disabling unused subsystems (WebGL,
-/// WebAudio, media pipelines) while leaving GPU acceleration intact unless software GL is active.
+/// Reduces idle RSS/PSS on Linux by tuning WebKitGTK caches and disabling unused subsystems
+/// (WebGL, WebRTC, WebAudio, media pipelines, legacy WebSQL/appcache) without breaking GPU defaults.
 #[cfg(target_os = "linux")]
 fn configure_linux_webview(app: &mut tauri::App) {
     use tauri::Manager;
-    use webkit2gtk::{
-        CacheModel, HardwareAccelerationPolicy, SettingsExt, WebContextExt, WebViewExt,
-    };
+    use webkit2gtk::{CacheModel, SettingsExt, WebContextExt, WebViewExt};
 
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -74,15 +72,16 @@ fn configure_linux_webview(app: &mut tauri::App) {
         if let Some(settings) = WebViewExt::settings(&webview) {
             settings.set_enable_page_cache(false);
             settings.set_enable_webgl(false);
+            settings.set_enable_webrtc(false);
             settings.set_enable_webaudio(false);
             settings.set_enable_media(false);
             settings.set_enable_media_capabilities(false);
             settings.set_enable_mediasource(false);
             settings.set_enable_media_stream(false);
+            settings.set_enable_encrypted_media(false);
+            settings.set_enable_html5_database(false);
+            settings.set_enable_offline_web_application_cache(false);
             settings.set_enable_dns_prefetching(false);
-            if std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some() {
-                settings.set_hardware_acceleration_policy(HardwareAccelerationPolicy::Never);
-            }
         }
     });
 }

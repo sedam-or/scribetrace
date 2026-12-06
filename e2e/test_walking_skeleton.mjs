@@ -157,6 +157,10 @@ async function main() {
       console.log(`[PERF METRIC] Measured whole-process-tree idle memory: ${medianMb} MB (Budget <= 200 MB per ADR 0014)`);
       for (const process of processBreakdown) {
         console.log(`[PERF PROCESS] pid=${process.pid} name=${process.name} ${process.metric}=${process.memoryMb} MB`);
+        const topMaps = ProcessTreeMetrics.measureProcessTopMappingsMb(process.pid, 8);
+        if (topMaps.length > 0) {
+          console.log(`[PERF SMAPS] ${process.name}: ${topMaps.map(m => `${m.name}=${m.memoryMb}MB`).join(', ')}`);
+        }
       }
       if (medianMb > 200) {
         memoryBudgetFailure = `[PERF FAILURE] Idle memory ${medianMb} MB exceeds ADR 0014 budget (<= 200 MB)`;
