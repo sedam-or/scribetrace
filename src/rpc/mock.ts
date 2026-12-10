@@ -1,3 +1,10 @@
+import {
+  applyRestoredMarksToStudioPaper,
+  buildStudioMarksForMilestone,
+  MAX_NOTE_BYTES,
+  noteHexDigest,
+  utf8ByteLength,
+} from "../utils/studioAnnotations.ts";
 import type { Rpc } from "./rpc.ts";
 import {
   type HistoryEvent,
@@ -7,7 +14,9 @@ import {
   type ExternalOpenOutcome,
   type PaperItem,
   type PaperLinkRequest,
+  type StudioHighlight,
   type StudioPaperState,
+  type StudioStroke,
   type WorkspaceInfo,
   type ZoteroErrorCode,
   ZoteroError,
@@ -21,6 +30,8 @@ export interface MockRpcOptions {
   zoteroDetail?: string;
   zoteroSeconds?: number;
   externalOutcome?: ExternalOpenOutcome;
+  noteOutsideEditByPaper?: Record<string, boolean>;
+  purgeCleanupByPaper?: Record<string, { hiddenCount: number; hiddenFiles: number }>;
 }
 
 /** Standard fixture papers drawn from tests/fixtures/zotero/ */
@@ -420,8 +431,18 @@ export function createMockRpc(
   );
   const customMilestonesByPaper = new Map<string, Milestone[]>();
   const customSnapshots = new Map<string, Mark[]>();
+  const customStudioSnapshots = new Map<
+    string,
+    { highlights: StudioHighlight[]; strokes: StudioStroke[] }
+  >();
   const renamedLabels = new Map<string, string | null>();
   const purgedPapers = new Set<string>();
+  const outsideEditByPaper = new Map<string, boolean>(
+    Object.entries(options.noteOutsideEditByPaper ?? {}),
+  );
+  const purgeCleanupByPaper = new Map<string, { hiddenCount: number; hiddenFiles: number }>(
+    Object.entries(options.purgeCleanupByPaper ?? {}),
+  );
   let currentWorkspace: string | null = options.initialWorkspace !== undefined ? options.initialWorkspace : "/mock/workspace";
   const workspaces: string[] = currentWorkspace ? [currentWorkspace] : [];
   const papers = options.papers ?? FIXTURE_PAPERS;
@@ -513,17 +534,117 @@ export function createMockRpc(
       renamedLabels.set(milestoneId, label);
       return Promise.resolve(true);
     },
+    restoreMilestone: (paperId, milestoneId) => {
+      const snapshots = getMilestoneSnapshots();
+      const targetMarks =
+        snapshots[milestoneId] ?? customSnapshots.get(`${paperId}:${milestoneId}`);
+      const known =
+        (paperId === FIXTURE_PAPERS[0]?.id && FIXTURE_MILESTONES.some((m) => m.id === milestoneId)) ||
+        (customMilestonesByPaper.get(paperId) ?? []).some((m) => m.id === milestoneId);
+      if (!known || !targetMarks) {
+        return Promise.resolve({ restored: false, beforeRestoreMilestone: null, restoredMarks: [] });
+      }
+
+      const existingCustom = customMilestonesByPaper.get(paperId) ?? [];
+      const currentStudio = studioByPaper.get(paperId);
+      const currentMarks = currentStudio
+        ? buildStudioMarksForMilestone(currentStudio)
+        : customSnapshots.get(`${paperId}:${existingCustom.at(-1)?.id ?? ""}`) ?? [];
+      const lastId = existingCustom.at(-1)?.id ?? FIXTURE_MILESTONES.at(-1)?.id ?? "";
+      const lastMarks =
+        snapshots[lastId] ?? customSnapshots.get(`${paperId}:${lastId}`) ?? [];
+
+      let beforeRestoreMilestone: string | null = null;
+      if (JSON.stringify(currentMarks) !== JSON.stringify(lastMarks)) {
+        beforeRestoreMilestone = `before-restore-${existingCustom.length + 1}`;
+        existingCustom.push({
+          id: beforeRestoreMilestone,
+          ts: new Date().toISOString(),
+          reason: "before_restore",
+          label: null,
+          upto: { "mock-device": 210 + existingCustom.length * 10 },
+        });
+        customMilestonesByPaper.set(paperId, existingCustom);
+        customSnapshots.set(`${paperId}:${beforeRestoreMilestone}`, currentMarks);
+        if (currentStudio) {
+          customStudioSnapshots.set(`${paperId}:${beforeRestoreMilestone}`, {
+            highlights: currentStudio.highlights.map((h) => ({ ...h })),
+            strokes: currentStudio.strokes.map((s) => ({
+              ...s,
+              points: s.points.map((pt) => ({ ...pt })),
+            })),
+          });
+        }
+      }
+
+      if (currentStudio) {
+        const savedStudio = customStudioSnapshots.get(`${paperId}:${milestoneId}`);
+        if (savedStudio) {
+          studioByPaper.set(paperId, {
+            ...currentStudio,
+            highlights: savedStudio.highlights.map((h) => ({ ...h })),
+            strokes: savedStudio.strokes.map((s) => ({
+              ...s,
+              points: s.points.map((pt) => ({ ...pt })),
+            })),
+            updatedAt: new Date().toISOString(),
+          });
+        } else {
+          studioByPaper.set(paperId, applyRestoredMarksToStudioPaper(currentStudio, targetMarks));
+        }
+      }
+
+      return Promise.resolve({
+        restored: true,
+        beforeRestoreMilestone,
+        restoredMarks: targetMarks.map((m) => ({ ...m })),
+      });
+    },
     forgetPaper: (paperId) => {
       purgedPapers.add(paperId);
       notesByPaper.delete(paperId);
       studioByPaper.delete(paperId);
       customMilestonesByPaper.delete(paperId);
+      purgeCleanupByPaper.delete(paperId);
       return Promise.resolve(1);
+    },
+    checkPurgeCleanup: (paperId) => {
+      const entry = purgeCleanupByPaper.get(paperId);
+      return Promise.resolve(entry ? { ...entry } : { hiddenCount: 0, hiddenFiles: 0 });
+    },
+    cleanupPurgedFiles: (paperId) => {
+      const entry = purgeCleanupByPaper.get(paperId);
+      const removed = entry?.hiddenFiles ?? 0;
+      purgeCleanupByPaper.delete(paperId);
+      return Promise.resolve(removed);
     },
     readNote: (paperId) => Promise.resolve(notesByPaper.get(paperId) ?? ""),
     saveNote: (paperId, content) => {
+      if (utf8ByteLength(content) > MAX_NOTE_BYTES) {
+        return Promise.reject(new ZoteroError("too_large"));
+      }
       notesByPaper.set(paperId, content);
       return Promise.resolve();
+    },
+    readNoteStatus: (paperId) => {
+      const content = notesByPaper.get(paperId) ?? "";
+      return Promise.resolve({
+        content,
+        outsideEdit: outsideEditByPaper.get(paperId) ?? false,
+        hash: noteHexDigest(content),
+      });
+    },
+    saveNoteStatus: (paperId, content, expectedHash = null) => {
+      if (utf8ByteLength(content) > MAX_NOTE_BYTES) {
+        return Promise.reject(new ZoteroError("too_large"));
+      }
+      const prev = notesByPaper.get(paperId) ?? "";
+      const outside =
+        Boolean(expectedHash && prev.length > 0 && noteHexDigest(prev) !== expectedHash) ||
+        (outsideEditByPaper.get(paperId) ?? false);
+      notesByPaper.set(paperId, content);
+      outsideEditByPaper.set(paperId, false);
+      return Promise.resolve({ hash: noteHexDigest(content), outsideEdit: outside });
     },
     exportObsidian: (paperId) =>
       Promise.resolve({ written: 1, skipped: 0, targetPath: `/mock/obsidian/ScribeTrace/${paperId}.md` }),
@@ -571,6 +692,16 @@ export function createMockRpc(
       existing.push(milestone);
       customMilestonesByPaper.set(paperId, existing);
       customSnapshots.set(`${paperId}:${msId}`, studioMarks);
+      const liveStudio = studioByPaper.get(paperId);
+      if (liveStudio) {
+        customStudioSnapshots.set(`${paperId}:${msId}`, {
+          highlights: liveStudio.highlights.map((h) => ({ ...h })),
+          strokes: liveStudio.strokes.map((s) => ({
+            ...s,
+            points: s.points.map((pt) => ({ ...pt })),
+          })),
+        });
+      }
       return Promise.resolve({ imported: studioMarks.length, milestone: msId });
     },
   };

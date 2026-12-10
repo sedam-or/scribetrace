@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { APP_VERSION, RELEASES_URL } from "./appVersion.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { Button } from "./components/Button.tsx";
 import { EmptyState } from "./components/EmptyState.tsx";
@@ -140,6 +141,7 @@ export function App({
   const [studioState, setStudioState] = useState<StudioPaperState | null>(null);
   const [studioLocalPdfUrl, setStudioLocalPdfUrl] = useState<string | null>(null);
   const [paperError, setPaperError] = useState<PaperPageError | null>(null);
+  const [showUpdateCheck, setShowUpdateCheck] = useState(false);
 
   const activeRpc = sampleActive && sampleRpcRef.current ? sampleRpcRef.current : rpc;
   const paperLinks = useMemo(() => createPaperLinkAdapter(activeRpc), [activeRpc]);
@@ -672,11 +674,49 @@ export function App({
           {t("workspace.add.action")}
         </Button>
       )}
+      <Button
+        size="small"
+        variant="ghost"
+        onClick={() => setShowUpdateCheck((prev) => !prev)}
+        aria-expanded={showUpdateCheck}
+        data-testid="check-updates-btn"
+      >
+        {t("update.check.action")}
+      </Button>
     </div>
   );
 
   return (
     <AppShell navContent={navContent} headerActions={headerActions} hideSidebar={track === "web" && !isConnected}>
+      {showUpdateCheck && (
+        <section
+          className="st-update-check-panel"
+          role="region"
+          aria-label={t("update.check.action")}
+          data-testid="update-check-panel"
+        >
+          <p>{t("update.check.body", { version: APP_VERSION })}</p>
+          <div className="st-update-check-actions">
+            <Button
+              size="small"
+              variant="primary"
+              onClick={() => void openUrlWithHostOrBrowser(RELEASES_URL)}
+              data-testid="open-releases-btn"
+            >
+              {t("update.check.action")}
+            </Button>
+            <Button
+              size="small"
+              variant="ghost"
+              onClick={() => setShowUpdateCheck(false)}
+              data-testid="dismiss-update-panel-btn"
+              aria-label={t("forget.banner.dismiss")}
+            >
+              ×
+            </Button>
+          </div>
+        </section>
+      )}
       {track === "web" ? (
         <Suspense fallback={<div className="st-detail-pane" />}>
           <WebSandboxView
@@ -765,6 +805,10 @@ export function App({
               onShowHistory={handleShowHistory}
               onReadNote={activeRpc.readNote}
               onSaveNote={activeRpc.saveNote}
+              onReadNoteStatus={activeRpc.readNoteStatus}
+              onSaveNoteStatus={activeRpc.saveNoteStatus}
+              onCheckPurgeCleanup={activeRpc.checkPurgeCleanup}
+              onCleanupPurgedFiles={activeRpc.cleanupPurgedFiles}
               onExportObsidian={activeRpc.exportObsidian}
               onForgetPaper={activeRpc.forgetPaper ? handleForgetPaper : undefined}
               error={paperError}
@@ -794,7 +838,20 @@ export function App({
               <Suspense fallback={<div className="st-detail-pane" />}>
                 {showAllEvents
                   ? <HistoryPanel state={historyState} />
-                  : <MilestoneTimeline rpc={activeRpc} paperId={activePaper.id} paperTitle={activePaper.title} />}
+                  : (
+                    <MilestoneTimeline
+                      rpc={activeRpc}
+                      paperId={activePaper.id}
+                      paperTitle={activePaper.title}
+                      onRestored={() => {
+                        if (activeRpc.loadStudioPaper && studioState?.paperId === activePaper.id) {
+                          void activeRpc.loadStudioPaper(activePaper.id).then((reloaded) => {
+                            if (reloaded) setStudioState(reloaded);
+                          });
+                        }
+                      }}
+                    />
+                  )}
               </Suspense>
             </>
           ) : null}

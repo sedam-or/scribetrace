@@ -3,7 +3,16 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// Summary of local device files hidden by a cross-device `purge` tombstone (R-16).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PurgeCleanupStatus {
+    pub hidden_count: usize,
+    pub hidden_files: usize,
+}
 
 use crate::application::{HistoryStore, LogWriter, ReadReport, StoreError};
 use crate::domain::{
@@ -274,6 +283,110 @@ impl FsHistoryStore {
         writer.sync_data()?;
         Ok(())
     }
+
+    /// Computes covered local `.jsonl` files (containing only purged events, never `purge`
+    /// markers themselves) plus stale Studio state files for `paper` (R-16).
+    fn find_purge_cleanup_targets(
+        &self,
+        workspace: Option<&Path>,
+        paper: &PaperId,
+    ) -> Result<(usize, Vec<PathBuf>), StoreError> {
+        let report = self.read_report(paper)?;
+        let purges: Vec<Purge> = report
+            .merged_events
+            .iter()
+            .filter_map(|ev| match &ev.body {
+                EventBody::Purge(p) => Some(Purge::new(
+                    ev.id.clone(),
+                    ev.device.clone(),
+                    ev.seq,
+                    ev.ts.clone(),
+                    p.covers.clone(),
+                )),
+                _ => None,
+            })
+            .collect();
+        if purges.is_empty() || report.hidden_count == 0 {
+            return Ok((0, Vec::new()));
+        }
+
+        let vis = visible(&report.merged_events, &purges);
+        let mut targets = Vec::new();
+        let dir = self.paper_dir(paper);
+        if let Ok(entries) = fs::read_dir(&dir) {
+            let mut paths: Vec<PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "jsonl"))
+                .collect();
+            paths.sort();
+            for path in paths {
+                let scan = scan_file(&path)?;
+                let has_purge = scan
+                    .events
+                    .iter()
+                    .any(|ev| matches!(ev.body, EventBody::Purge(_)));
+                let non_purge_count = scan
+                    .events
+                    .iter()
+                    .filter(|ev| !matches!(ev.body, EventBody::Purge(_)))
+                    .count();
+                if has_purge || non_purge_count == 0 {
+                    continue;
+                }
+                let all_covered = scan.events.iter().all(|ev| {
+                    vis.effective_covers
+                        .get(&ev.device)
+                        .is_some_and(|&cov| cov > 0 && ev.seq <= cov)
+                });
+                if all_covered {
+                    targets.push(path);
+                }
+            }
+        }
+
+        if let Some(ws) = workspace {
+            let studio_path = ws
+                .join(".scribetrace")
+                .join("studio")
+                .join(format!("{}.json", paper.as_str()));
+            if vis.visible.is_empty() && studio_path.is_file() {
+                targets.push(studio_path);
+            }
+        }
+
+        Ok((report.hidden_count, targets))
+    }
+
+    /// Reports how many local files remain covered by a synced cross-device `purge` (R-16).
+    pub fn check_purge_cleanup(
+        &self,
+        workspace: Option<&Path>,
+        paper: &PaperId,
+    ) -> Result<PurgeCleanupStatus, StoreError> {
+        let (hidden_count, targets) = self.find_purge_cleanup_targets(workspace, paper)?;
+        Ok(PurgeCleanupStatus {
+            hidden_count,
+            hidden_files: targets.len(),
+        })
+    }
+
+    /// Deletes local files wholly covered by a synced cross-device `purge`, leaving the purge
+    /// tombstone file intact (R-16).
+    pub fn cleanup_purged_files(
+        &self,
+        workspace: Option<&Path>,
+        paper: &PaperId,
+    ) -> Result<usize, StoreError> {
+        let (_, targets) = self.find_purge_cleanup_targets(workspace, paper)?;
+        let mut deleted = 0usize;
+        for path in targets {
+            if fs::remove_file(&path).is_ok() {
+                deleted += 1;
+            }
+        }
+        Ok(deleted)
+    }
 }
 
 impl HistoryStore for FsHistoryStore {
@@ -401,5 +514,82 @@ impl HistoryStore for FsHistoryStore {
             files_scanned,
             hidden_count: vis.hidden_count,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{Mark, PurgePayload, FORMAT_VERSION};
+    use tempfile::tempdir;
+
+    #[test]
+    fn cross_device_purge_cleanup_removes_only_wholly_covered_files() {
+        let ws = tempdir().expect("temp ws");
+        let store = FsHistoryStore::new(ws.path());
+        let paper = PaperId::new("z_6WG6QNHB").expect("paper");
+        let dev_a = DeviceId::new("dev-a").expect("dev-a");
+        let dev_b = DeviceId::new("dev-b").expect("dev-b");
+
+        store
+            .append(
+                &paper,
+                &Event {
+                    v: FORMAT_VERSION,
+                    id: "00000000-0000-4000-8000-000000000001".into(),
+                    device: dev_a.clone(),
+                    seq: 1,
+                    ts: "2026-12-01T00:00:00Z".into(),
+                    author: "Me".into(),
+                    body: EventBody::MarkImport(Mark {
+                        key: "k1".into(),
+                        kind: "highlight".into(),
+                        text: Some("Hidden quote".into()),
+                        comment: None,
+                        color: Some("#ffd400".into()),
+                        page_index: Some(0),
+                        added: None,
+                        modified: None,
+                    }),
+                },
+            )
+            .expect("append dev-a");
+
+        // Peer dev-b wrote a purge covering dev-a up to seq 1
+        store
+            .append(
+                &paper,
+                &Event {
+                    v: FORMAT_VERSION,
+                    id: "00000000-0000-4000-8000-000000000002".into(),
+                    device: dev_b.clone(),
+                    seq: 1,
+                    ts: "2026-12-01T00:01:00Z".into(),
+                    author: "Me".into(),
+                    body: EventBody::Purge(PurgePayload {
+                        covers: HashMap::from([(dev_a.clone(), 1)]),
+                    }),
+                },
+            )
+            .expect("append purge");
+
+        let status = store
+            .check_purge_cleanup(Some(ws.path()), &paper)
+            .expect("check");
+        assert_eq!(status.hidden_count, 1);
+        assert_eq!(status.hidden_files, 1);
+
+        let deleted = store
+            .cleanup_purged_files(Some(ws.path()), &paper)
+            .expect("cleanup");
+        assert_eq!(deleted, 1);
+        assert!(!store.device_file(&paper, &dev_a).exists());
+        // Purge tombstone file on dev-b remains intact
+        assert!(store.device_file(&paper, &dev_b).exists());
+
+        let after = store
+            .check_purge_cleanup(Some(ws.path()), &paper)
+            .expect("recheck");
+        assert_eq!(after.hidden_files, 0);
     }
 }

@@ -4,7 +4,7 @@ use super::external_links::is_valid_doi;
 use super::import::ImportReport;
 use super::ports::{AppError, Clock, HistoryStore, IdGenerator, SourceError};
 use crate::domain::{
-    cut_of, marks_at_cut, DeviceId, DomainError, Event, EventBody, Mark, MilestonePayload,
+    cut_of, marks_at_current_view, DeviceId, DomainError, Event, EventBody, Mark, MilestonePayload,
     MilestoneReason, PaperId, PaperMetadataPayload, FORMAT_VERSION, MAX_LABEL_CHARS,
 };
 
@@ -78,19 +78,26 @@ where
         }
 
         let report = self.store.read_report(paper)?;
-        let current_marks: HashMap<String, Mark> =
-            marks_at_cut(&report.visible_events, &cut_of(&report.visible_events))
-                .into_iter()
-                .map(|m| (m.key.clone(), m))
-                .collect();
+        let current_marks: HashMap<String, Mark> = marks_at_current_view(&report.visible_events)
+            .into_iter()
+            .map(|m| (m.key.clone(), m))
+            .collect();
 
-        // Keep track of mark keys suppressed by a prior Forget purge so accidental re-sends stay inert.
-        let visible_keys: HashSet<&str> = current_marks.keys().map(String::as_str).collect();
+        // Keep track of mark keys suppressed by a prior Forget purge (absent from visible_events)
+        // without blocking marks that were merely rolled back by a non-destructive restore.
+        let visible_mark_keys: HashSet<&str> = report
+            .visible_events
+            .iter()
+            .filter_map(|ev| match &ev.body {
+                EventBody::MarkImport(m) => Some(m.key.as_str()),
+                _ => None,
+            })
+            .collect();
         let purged_keys: HashSet<String> = report
             .raw_events
             .iter()
             .filter_map(|ev| match &ev.body {
-                EventBody::MarkImport(m) if !visible_keys.contains(m.key.as_str()) => {
+                EventBody::MarkImport(m) if !visible_mark_keys.contains(m.key.as_str()) => {
                     Some(m.key.clone())
                 }
                 _ => None,

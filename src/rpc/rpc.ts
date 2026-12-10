@@ -5,9 +5,13 @@ import type {
   Mark,
   Milestone,
   MilestoneDiff,
+  NoteReadResult,
+  NoteSaveResult,
   ObsidianExportReport,
   PaperItem,
   PaperLinkRequest,
+  PurgeCleanupStatus,
+  RestoreReport,
   StudioPaperState,
   WorkspaceInfo,
 } from "./types.ts";
@@ -27,9 +31,18 @@ export interface Rpc {
   list_milestones?(paperId: string): Promise<Milestone[]>;
   milestone_diff?(paperId: string, fromId: string, toId: string): Promise<MilestoneDiff>;
   renameMilestone?(paperId: string, milestoneId: string, label: string | null): Promise<boolean>;
+  restoreMilestone?(paperId: string, milestoneId: string): Promise<RestoreReport>;
   forgetPaper?(paperId: string): Promise<number>;
+  checkPurgeCleanup?(paperId: string): Promise<PurgeCleanupStatus>;
+  cleanupPurgedFiles?(paperId: string): Promise<number>;
   readNote?(paperId: string): Promise<string>;
   saveNote?(paperId: string, content: string): Promise<void>;
+  readNoteStatus?(paperId: string): Promise<NoteReadResult>;
+  saveNoteStatus?(
+    paperId: string,
+    content: string,
+    expectedHash?: string | null,
+  ): Promise<NoteSaveResult>;
   exportObsidian?(paperId: string, title: string): Promise<ObsidianExportReport | null>;
   open_external(request: PaperLinkRequest): Promise<ExternalOpenOutcome>;
   openPdfUrl?(url: string): Promise<ExternalOpenOutcome>;

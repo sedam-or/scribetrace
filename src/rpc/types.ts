@@ -23,7 +23,8 @@ interface HistoryEventBase {
 export type HistoryEvent =
   | (HistoryEventBase & { type: "mark_import"; payload: Mark })
   | (HistoryEventBase & { type: "milestone"; payload: MilestoneEventPayload })
-  | (HistoryEventBase & { type: "milestone_rename"; payload: MilestoneRenameEventPayload });
+  | (HistoryEventBase & { type: "milestone_rename"; payload: MilestoneRenameEventPayload })
+  | (HistoryEventBase & { type: "milestone_restore"; payload: MilestoneRestoreEventPayload });
 
 export interface MilestoneEventPayload {
   label: string | null;
@@ -34,6 +35,33 @@ export interface MilestoneEventPayload {
 export interface MilestoneRenameEventPayload {
   milestone: string;
   label: string | null;
+}
+
+export interface MilestoneRestoreEventPayload {
+  milestone: string;
+  seen: Record<string, number>;
+}
+
+export interface RestoreReport {
+  restored: boolean;
+  beforeRestoreMilestone: string | null;
+  restoredMarks: Mark[];
+}
+
+export interface NoteReadResult {
+  content: string;
+  outsideEdit: boolean;
+  hash: string;
+}
+
+export interface NoteSaveResult {
+  hash: string;
+  outsideEdit: boolean;
+}
+
+export interface PurgeCleanupStatus {
+  hiddenCount: number;
+  hiddenFiles: number;
 }
 
 export interface WorkspaceInfo {

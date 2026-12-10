@@ -6,18 +6,20 @@ use std::sync::{Arc, Mutex};
 
 use scribetrace_core::adapters::{
     delete_studio_paper, export_to_obsidian, list_studio_papers as core_list_studio_papers,
-    read_paper_note, read_studio_paper, save_paper_note,
-    save_studio_paper as core_save_studio_paper, FsDeviceStore, FsHistoryStore,
-    ObsidianExportReport, StudioPaperState, SystemClock, UuidGenerator, ZoteroHttp,
+    read_paper_note, read_paper_note_with_status, read_studio_paper, save_paper_note,
+    save_paper_note_with_status, save_studio_paper as core_save_studio_paper, FsDeviceStore,
+    FsHistoryStore, NoteReadResult, NoteSaveResult, ObsidianExportReport, PurgeCleanupStatus,
+    StudioHighlight, StudioPaperState, SystemClock, UuidGenerator, ZoteroHttp,
 };
 use scribetrace_core::application::{
     build_external_uri, diff_milestones, effective_paper_metadata, is_allowed_external_uri,
-    list_milestones as app_list_milestones, AppError, DeviceStore, ExternalLinkError,
+    list_milestones as app_list_milestones, AppError, Clock, DeviceStore, ExternalLinkError,
     ExternalTarget, ForgetPaper, HistoryStore, ImportMarks, ImportReport, PaperItem,
-    RecordStudioMilestone, RenameMilestone, SourceError, SourceErrorCode, StoreError, ZoteroSource,
+    RecordStudioMilestone, RenameMilestone, RestoreMilestone, RestoreReport, SourceError,
+    SourceErrorCode, StoreError, ZoteroSource,
 };
 use scribetrace_core::domain::{
-    cut_of, marks_at_cut, DeviceId, DomainError, Event, EventBody, Mark, Milestone, MilestoneDiff,
+    marks_at_current_view, DeviceId, DomainError, Event, EventBody, Mark, Milestone, MilestoneDiff,
     PaperId, PaperMetadataPayload,
 };
 use serde::{Deserialize, Serialize};
@@ -310,9 +312,11 @@ impl From<AppError> for CommandError {
 impl From<StoreError> for CommandError {
     fn from(e: StoreError) -> Self {
         eprintln!("Store error: {e}");
-        Self {
-            code: SourceErrorCode::Internal,
-        }
+        let code = match e {
+            StoreError::TooLarge(_) => SourceErrorCode::TooLarge,
+            _ => SourceErrorCode::Internal,
+        };
+        Self { code }
     }
 }
 
@@ -779,6 +783,107 @@ pub fn rename_milestone(
     Ok(renamed)
 }
 
+fn sanitize_studio_mark_key(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(118)
+        .collect();
+    if cleaned.is_empty() {
+        "mark_item".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn map_mark_color_name(color: Option<&str>) -> String {
+    match color.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("#ffd400" | "yellow") | None => "yellow".to_owned(),
+        Some("#2b8a3e" | "green") => "green".to_owned(),
+        Some("#c92a2a" | "red") => "red".to_owned(),
+        Some(other) => other.to_owned(),
+    }
+}
+
+/// Keeps local Studio highlights/strokes synchronized with restored milestone state (R-13).
+fn sync_studio_after_restore(
+    workspace: &std::path::Path,
+    paper: &PaperId,
+    restored_marks: &[Mark],
+) -> Result<(), CommandError> {
+    let Some(mut studio) = read_studio_paper(workspace, paper).map_err(CommandError::from)? else {
+        return Ok(());
+    };
+    let restored_keys: std::collections::HashSet<&str> =
+        restored_marks.iter().map(|m| m.key.as_str()).collect();
+
+    studio.highlights.retain(|h| {
+        let prefixed = sanitize_studio_mark_key(&format!("st_hl_{}", h.id));
+        restored_keys.contains(prefixed.as_str()) || restored_keys.contains(h.id.as_str())
+    });
+    studio.strokes.retain(|s| {
+        let prefixed = sanitize_studio_mark_key(&format!("st_ink_{}", s.id));
+        restored_keys.contains(prefixed.as_str()) || restored_keys.contains(s.id.as_str())
+    });
+
+    let now = SystemClock.now();
+    for mark in restored_marks {
+        if mark.kind == "ink" {
+            continue;
+        }
+        let already_present = studio.highlights.iter().any(|h| {
+            sanitize_studio_mark_key(&format!("st_hl_{}", h.id)) == mark.key || h.id == mark.key
+        });
+        if !already_present {
+            studio.highlights.push(StudioHighlight {
+                id: mark
+                    .key
+                    .strip_prefix("st_hl_")
+                    .unwrap_or(&mark.key)
+                    .to_owned(),
+                page: mark.page_index.unwrap_or(0).saturating_add(1),
+                color: map_mark_color_name(mark.color.as_deref()),
+                quote: mark.text.clone().unwrap_or_default(),
+                note: mark.comment.clone().unwrap_or_default(),
+                ts: mark.added.clone().unwrap_or_else(|| now.clone()),
+                paragraph_index: None,
+                start_offset: None,
+                end_offset: None,
+            });
+        }
+    }
+
+    studio.updated_at = now;
+    core_save_studio_paper(workspace, &studio).map_err(CommandError::from)
+}
+
+/// Restores the active paper view to `milestone_id` by appending `milestone_restore` (R-13).
+#[tauri::command]
+pub fn restore_milestone(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    milestone_id: String,
+) -> Result<RestoreReport, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    let store = FsHistoryStore::new(&workspace);
+    let (mut dev_store, device) = open_device_for_paper(&session, &store, &paper)?;
+    let report = RestoreMilestone::new(&store, &SystemClock, &UuidGenerator, device.clone())
+        .run(&paper, &milestone_id)
+        .map_err(CommandError::from)?;
+    if report.restored {
+        sync_device_head(&mut dev_store, &store, &paper, &device)?;
+        sync_studio_after_restore(&workspace, &paper, &report.restored_marks)?;
+    }
+    Ok(report)
+}
+
 /// Erases a paper's local history and studio files, and writes a purge event across devices (R-16).
 #[tauri::command]
 pub fn forget_paper(
@@ -870,6 +975,57 @@ pub fn save_note(
     save_paper_note(&workspace, &paper, &content).map_err(CommandError::from)
 }
 
+/// Reads the plain Markdown note plus external-edit detection status for `paper_id` (R-14).
+#[tauri::command]
+pub fn read_note_status(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<NoteReadResult, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    read_paper_note_with_status(&workspace, &paper).map_err(CommandError::from)
+}
+
+/// Saves the Markdown note with strict 512 KB cap and external-edit preservation (R-14).
+#[tauri::command]
+pub fn save_note_status(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+    content: String,
+    expected_hash: Option<String>,
+) -> Result<NoteSaveResult, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    save_paper_note_with_status(&workspace, &paper, &content, expected_hash.as_deref())
+        .map_err(CommandError::from)
+}
+
+/// Checks whether a synced cross-device `purge` left hidden local `.jsonl` / studio files (R-16).
+#[tauri::command]
+pub fn check_purge_cleanup(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<PurgeCleanupStatus, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    FsHistoryStore::new(&workspace)
+        .check_purge_cleanup(Some(&workspace), &paper)
+        .map_err(CommandError::from)
+}
+
+/// Deletes local `.jsonl` / studio files covered by a synced cross-device `purge` (R-16).
+#[tauri::command]
+pub fn cleanup_purged_files(
+    session: tauri::State<'_, Session>,
+    paper_id: String,
+) -> Result<usize, CommandError> {
+    let workspace = session.workspace()?;
+    let paper = PaperId::new(paper_id).map_err(CommandError::from)?;
+    FsHistoryStore::new(&workspace)
+        .cleanup_purged_files(Some(&workspace), &paper)
+        .map_err(CommandError::from)
+}
+
 /// Opens a native folder dialog for the Obsidian vault and writes a one-way export into
 /// `<chosen>/ScribeTrace/<paper>.md` (R-17, SEC-18).
 #[tauri::command]
@@ -892,7 +1048,7 @@ pub async fn export_obsidian(
     let visible = FsHistoryStore::new(&workspace)
         .read(&paper)
         .map_err(CommandError::from)?;
-    let marks = marks_at_cut(&visible, &cut_of(&visible));
+    let marks = marks_at_current_view(&visible);
     let report = export_to_obsidian(&workspace, &canonical, &paper, &title, &marks)
         .map_err(CommandError::from)?;
     Ok(Some(report))

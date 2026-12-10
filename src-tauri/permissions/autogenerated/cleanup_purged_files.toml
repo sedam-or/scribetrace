@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cleanup-purged-files"
+description = "Enables the cleanup_purged_files command without any pre-configured scope."
+commands.allow = ["cleanup_purged_files"]
+
+[[permission]]
+identifier = "deny-cleanup-purged-files"
+description = "Denies the cleanup_purged_files command without any pre-configured scope."
+commands.deny = ["cleanup_purged_files"]

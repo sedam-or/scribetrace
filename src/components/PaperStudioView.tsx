@@ -2,18 +2,21 @@ import { useEffect, useState, type ChangeEvent, type CSSProperties, type Keyboar
 
 import type { ViewState } from "../model.ts";
 import type { Rpc } from "../rpc/rpc.ts";
-import type {
-  ObsidianExportReport,
-  PaperItem,
-  PaperLinkKind,
-  StudioHighlight,
-  StudioHighlightColor,
-  StudioPaperState,
-  StudioStroke,
+import {
+  ZoteroError,
+  type ObsidianExportReport,
+  type PaperItem,
+  type PaperLinkKind,
+  type RestoreReport,
+  type StudioHighlight,
+  type StudioHighlightColor,
+  type StudioPaperState,
+  type StudioStroke,
 } from "../rpc/types.ts";
 import { t } from "../strings.ts";
 import { formatQuoteWithPreset, type QuotePreset } from "../utils/quotes.ts";
 import {
+  applyRestoredMarksToStudioPaper,
   buildStudioJsonlExport,
   buildStudioMarksForMilestone,
   normalizeHighlightColor,
@@ -91,6 +94,9 @@ export function PaperStudioView({
   const [manualQuoteDraft, setManualQuoteDraft] = useState("");
   const [quotePreset, setQuotePreset] = useState<QuotePreset>("obsidian");
   const [noteText, setNoteText] = useState("");
+  const [noteHash, setNoteHash] = useState<string | null>(null);
+  const [noteOutsideEdit, setNoteOutsideEdit] = useState(false);
+  const [noteTooLargeError, setNoteTooLargeError] = useState(false);
   const [milestoneLabel, setMilestoneLabel] = useState("");
   const [milestoneKey, setMilestoneKey] = useState(0);
   const [showRawHistory, setShowRawHistory] = useState(false);
@@ -103,14 +109,28 @@ export function PaperStudioView({
     setConfirmForget(false);
     setShowRawHistory(false);
     setActiveHighlightId(null);
+    setNoteOutsideEdit(false);
+    setNoteTooLargeError(false);
     let cancelled = false;
-    if (!rpc?.readNote) {
+    if (rpc?.readNoteStatus) {
+      void rpc.readNoteStatus(paper.paperId).then((loaded) => {
+        if (!cancelled) {
+          setNoteText(loaded.content);
+          setNoteHash(loaded.hash);
+          setNoteOutsideEdit(loaded.outsideEdit);
+        }
+      });
+    } else if (rpc?.readNote) {
+      void rpc.readNote(paper.paperId).then((loaded) => {
+        if (!cancelled) {
+          setNoteText(loaded);
+          setNoteHash(null);
+        }
+      });
+    } else {
       setNoteText("");
-      return () => { cancelled = true; };
+      setNoteHash(null);
     }
-    void rpc.readNote(paper.paperId).then((loaded) => {
-      if (!cancelled) setNoteText(loaded);
-    });
     return () => { cancelled = true; };
   }, [paper.paperId, rpc]);
 
@@ -247,9 +267,38 @@ export function PaperStudioView({
   };
 
   const handleSaveNotes = async () => {
-    if (!rpc?.saveNote) return;
-    await rpc.saveNote(paper.paperId, noteText);
-    setNotice(t("notes.saved"));
+    if (!rpc?.saveNoteStatus && !rpc?.saveNote) return;
+    setNoteTooLargeError(false);
+    try {
+      if (rpc.saveNoteStatus) {
+        const res = await rpc.saveNoteStatus(paper.paperId, noteText, noteHash);
+        setNoteHash(res.hash);
+        if (res.outsideEdit) setNoteOutsideEdit(true);
+      } else if (rpc.saveNote) {
+        await rpc.saveNote(paper.paperId, noteText);
+      }
+      setNotice(t("notes.saved"));
+    } catch (error) {
+      if (error instanceof ZoteroError && error.code === "too_large") {
+        setNoteTooLargeError(true);
+        return;
+      }
+      throw error;
+    }
+  };
+
+  const handleMilestoneRestored = (report: RestoreReport) => {
+    if (!report.restored) return;
+    if (rpc?.loadStudioPaper) {
+      void rpc.loadStudioPaper(paper.paperId).then((reloaded) => {
+        onChangePaper(
+          reloaded ?? applyRestoredMarksToStudioPaper(paper, report.restoredMarks),
+        );
+      });
+    } else {
+      onChangePaper(applyRestoredMarksToStudioPaper(paper, report.restoredMarks));
+    }
+    setNotice(t("history.restore.done"));
   };
 
   const handleSaveMilestone = async () => {
@@ -730,17 +779,30 @@ export function PaperStudioView({
               <div className="st-inspector-section" data-testid="studio-panel-notes">
                 <div className="st-notes-header">
                   <h2>{t("notes.title")}</h2>
-                  {rpc?.saveNote && (
+                  {(rpc?.saveNoteStatus || rpc?.saveNote) && (
                     <Button size="small" variant="accent" onClick={() => void handleSaveNotes()}>
                       {t("notes.save.action")}
                     </Button>
                   )}
                 </div>
+                {noteOutsideEdit && (
+                  <p className="st-note-alert is-warning" role="status" data-testid="note-outside-edit-notice">
+                    {t("notes.outside_edit")}
+                  </p>
+                )}
+                {noteTooLargeError && (
+                  <p className="st-note-alert is-error" role="alert" data-testid="note-too-large-error">
+                    {t("notes.too_large", { limit: "512 KB" })}
+                  </p>
+                )}
                 <textarea
                   className="st-notes-textarea"
                   rows={12}
                   value={noteText}
-                  onChange={(event) => setNoteText(event.currentTarget.value)}
+                  onChange={(event) => {
+                    setNoteText(event.currentTarget.value);
+                    if (noteTooLargeError) setNoteTooLargeError(false);
+                  }}
                   placeholder={t("notes.placeholder")}
                 />
               </div>
@@ -787,6 +849,7 @@ export function PaperStudioView({
                         rpc={rpc}
                         paperId={paper.paperId}
                         paperTitle={paper.title}
+                        onRestored={handleMilestoneRestored}
                       />
                     )}
                   </>
@@ -864,9 +927,14 @@ export function PaperStudioView({
                     <span className="st-action-group-label">{t("paper.actions.history")}</span>
                     <div className="st-studio-action-stack">
                       {rpc?.exportObsidian && (
-                        <Button size="small" variant="secondary" onClick={() => void handleExportObsidian()}>
-                          {t("obsidian.export.action")}
-                        </Button>
+                        <>
+                          <Button size="small" variant="secondary" onClick={() => void handleExportObsidian()}>
+                            {t("obsidian.export.action")}
+                          </Button>
+                          <p className="st-field-hint" data-testid="obsidian-oneway-hint">
+                            {t("obsidian.export.oneway")}
+                          </p>
+                        </>
                       )}
                       {rpc?.forgetPaper && !confirmForget && (
                         <Button size="small" variant="destructive" onClick={() => setConfirmForget(true)}>

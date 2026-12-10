@@ -8,9 +8,13 @@ import type {
   Mark,
   Milestone,
   MilestoneDiff,
+  NoteReadResult,
+  NoteSaveResult,
   ObsidianExportReport,
   PaperItem,
   PaperLinkRequest,
+  PurgeCleanupStatus,
+  RestoreReport,
   StudioPaperState,
   WorkspaceInfo,
 } from "./types.ts";
@@ -31,9 +35,19 @@ export const tauriRpc: Rpc = {
     wrap(invoke<MilestoneDiff>("milestone_diff", { paperId, fromId, toId })),
   renameMilestone: (paperId, milestoneId, label) =>
     wrap(invoke<boolean>("rename_milestone", { paperId, milestoneId, label })),
+  restoreMilestone: (paperId, milestoneId) =>
+    wrap(invoke<RestoreReport>("restore_milestone", { paperId, milestoneId })),
   forgetPaper: (paperId) => wrap(invoke<number>("forget_paper", { paperId })),
+  checkPurgeCleanup: (paperId) =>
+    wrap(invoke<PurgeCleanupStatus>("check_purge_cleanup", { paperId })),
+  cleanupPurgedFiles: (paperId) =>
+    wrap(invoke<number>("cleanup_purged_files", { paperId })),
   readNote: (paperId) => wrap(invoke<string>("read_note", { paperId })),
   saveNote: (paperId, content) => wrap(invoke<void>("save_note", { paperId, content })),
+  readNoteStatus: (paperId) =>
+    wrap(invoke<NoteReadResult>("read_note_status", { paperId })),
+  saveNoteStatus: (paperId, content, expectedHash = null) =>
+    wrap(invoke<NoteSaveResult>("save_note_status", { paperId, content, expectedHash })),
   exportObsidian: (paperId, title) =>
     wrap(invoke<ObsidianExportReport | null>("export_obsidian", { paperId, title })),
   open_external: (request: PaperLinkRequest) =>

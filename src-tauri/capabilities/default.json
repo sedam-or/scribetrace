@@ -23,6 +23,11 @@
     "allow-load-studio-paper",
     "allow-save-studio-paper",
     "allow-list-studio-papers",
-    "allow-record-studio-milestone"
+    "allow-record-studio-milestone",
+    "allow-restore-milestone",
+    "allow-read-note-status",
+    "allow-save-note-status",
+    "allow-check-purge-cleanup",
+    "allow-cleanup-purged-files"
   ]
 }

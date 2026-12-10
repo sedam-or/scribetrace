@@ -4,8 +4,8 @@
 use serde_json::{Map, Value};
 
 use super::{
-    DeviceId, Event, EventBody, MilestonePayload, MilestoneRenamePayload, PaperMetadataPayload,
-    FORMAT_VERSION, MAX_LABEL_CHARS, MAX_LINE_BYTES,
+    DeviceId, Event, EventBody, MilestonePayload, MilestoneRenamePayload, MilestoneRestorePayload,
+    PaperMetadataPayload, FORMAT_VERSION, MAX_LABEL_CHARS, MAX_LINE_BYTES,
 };
 
 /// Why a line was refused. [`BadLine::code`] is the stable word the spec and the vectors use.
@@ -119,7 +119,12 @@ fn typed(obj: Map<String, Value>, event_type: String) -> LineClass {
     // Only the types with a typed payload are checked here; the others join as their slices land.
     if !matches!(
         event_type.as_str(),
-        "mark_import" | "purge" | "milestone" | "milestone_rename" | "paper_metadata"
+        "mark_import"
+            | "purge"
+            | "milestone"
+            | "milestone_rename"
+            | "milestone_restore"
+            | "paper_metadata"
     ) {
         return LineClass::Other { event_type };
     }
@@ -143,6 +148,9 @@ fn typed(obj: Map<String, Value>, event_type: String) -> LineClass {
                 LineClass::Bad(BadLine::BadPayload)
             }
             EventBody::MilestoneRename(r) if !rename_payload_ok(r) => {
+                LineClass::Bad(BadLine::BadPayload)
+            }
+            EventBody::MilestoneRestore(r) if !restore_payload_ok(r) => {
                 LineClass::Bad(BadLine::BadPayload)
             }
             EventBody::PaperMetadata(p) if !paper_metadata_ok(p) => {
@@ -195,6 +203,12 @@ fn milestone_payload_ok(p: &MilestonePayload) -> bool {
 /// `spec/FORMAT.md` §3: the renamed milestone is named by its UUID `id`.
 fn rename_payload_ok(r: &MilestoneRenamePayload) -> bool {
     is_uuid(&r.milestone) && label_ok(r.label.as_deref())
+}
+
+/// `spec/FORMAT.md` §3 and §7: the restored milestone is named by its UUID `id`, and every
+/// `seen` cut entry is at least 1.
+fn restore_payload_ok(r: &MilestoneRestorePayload) -> bool {
+    is_uuid(&r.milestone) && r.seen.values().all(|&seq| seq >= 1)
 }
 
 /// True when the payload has the key (its value may be `null`).

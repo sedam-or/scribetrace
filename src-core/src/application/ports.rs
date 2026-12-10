@@ -135,6 +135,9 @@ pub enum StoreError {
     /// An event or state could not be encoded.
     #[error("cannot encode event or state: {0}")]
     Encode(String),
+    /// Stored item exceeds an explicit size budget.
+    #[error("exceeds size limit: {0}")]
+    TooLarge(String),
     /// Domain validation failed on an ID.
     #[error("domain error: {0}")]
     Domain(#[from] DomainError),
@@ -165,6 +168,7 @@ impl AppError {
     pub fn code(&self) -> SourceErrorCode {
         match self {
             Self::Source(s) => s.code(),
+            Self::Store(StoreError::TooLarge(_)) => SourceErrorCode::TooLarge,
             Self::Store(_) => SourceErrorCode::Internal,
             Self::Domain(_) => SourceErrorCode::BadAnswer,
             Self::MilestoneMissing(_) => SourceErrorCode::MilestoneMissing,

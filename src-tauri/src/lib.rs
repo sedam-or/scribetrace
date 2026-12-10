@@ -50,7 +50,12 @@ pub fn register_with_session<R: tauri::Runtime>(
             commands::load_studio_paper,
             commands::save_studio_paper,
             commands::list_studio_papers,
-            commands::record_studio_milestone
+            commands::record_studio_milestone,
+            commands::restore_milestone,
+            commands::read_note_status,
+            commands::save_note_status,
+            commands::check_purge_cleanup,
+            commands::cleanup_purged_files
         ])
 }
 

@@ -1,3 +1,10 @@
+import {
+  applyRestoredMarksToStudioPaper,
+  buildStudioMarksForMilestone,
+  MAX_NOTE_BYTES,
+  noteHexDigest,
+  utf8ByteLength,
+} from "../utils/studioAnnotations.ts";
 import { SAMPLE_STUDIO_PAPERS } from "./mock.ts";
 import type { Rpc } from "./rpc.ts";
 import {
@@ -11,7 +18,9 @@ import {
   type ObsidianExportReport,
   type PaperItem,
   type PaperLinkRequest,
+  type StudioHighlight,
   type StudioPaperState,
+  type StudioStroke,
   type WorkspaceInfo,
 } from "./types.ts";
 
@@ -34,8 +43,10 @@ export interface WebStorageSnapshot {
   activePaperId: string | null;
   studioByPaper: Record<string, StudioPaperState>;
   notesByPaper: Record<string, string>;
+  noteRevisionsByPaper?: Record<string, string[]>;
   milestonesByPaper: Record<string, Milestone[]>;
   snapshotsByKey: Record<string, Mark[]>;
+  studioSnapshotsByKey?: Record<string, { highlights: StudioHighlight[]; strokes: StudioStroke[] }>;
   historyByPaper: Record<string, HistoryEvent[]>;
 }
 
@@ -106,8 +117,16 @@ function hydrateSnapshot(storage: WebStorageLike | null, seedSample: boolean): W
       notesByPaper: parsed.notesByPaper && typeof parsed.notesByPaper === "object" ? parsed.notesByPaper : {},
       milestonesByPaper:
         parsed.milestonesByPaper && typeof parsed.milestonesByPaper === "object" ? parsed.milestonesByPaper : {},
+      noteRevisionsByPaper:
+        parsed.noteRevisionsByPaper && typeof parsed.noteRevisionsByPaper === "object"
+          ? parsed.noteRevisionsByPaper
+          : {},
       snapshotsByKey:
         parsed.snapshotsByKey && typeof parsed.snapshotsByKey === "object" ? parsed.snapshotsByKey : {},
+      studioSnapshotsByKey:
+        parsed.studioSnapshotsByKey && typeof parsed.studioSnapshotsByKey === "object"
+          ? parsed.studioSnapshotsByKey
+          : {},
       historyByPaper:
         parsed.historyByPaper && typeof parsed.historyByPaper === "object" ? parsed.historyByPaper : {},
     };
@@ -308,6 +327,118 @@ export function createWebLocalStorageRpc(
       return Promise.resolve(true);
     },
 
+    restoreMilestone: (paperId: string, milestoneId: string) => {
+      const milestones = state.milestonesByPaper[paperId] ?? [];
+      const target = milestones.find((item) => item.id === milestoneId);
+      const targetKey = `${paperId}:${milestoneId}`;
+      const targetMarks = state.snapshotsByKey[targetKey];
+      const currentPaper = state.studioByPaper[paperId];
+      if (!target || !targetMarks) {
+        return Promise.resolve({
+          restored: false,
+          beforeRestoreMilestone: null,
+          restoredMarks: currentPaper ? buildStudioMarksForMilestone(currentPaper) : [],
+        });
+      }
+
+      const history = state.historyByPaper[paperId] ?? [];
+      const ts = new Date().toISOString();
+      const currentMarks = currentPaper
+        ? buildStudioMarksForMilestone(currentPaper)
+        : state.snapshotsByKey[`${paperId}:${milestones.at(-1)?.id ?? ""}`] ?? [];
+      const lastMarks = milestones.length
+        ? state.snapshotsByKey[`${paperId}:${milestones[milestones.length - 1]!.id}`] ?? []
+        : [];
+      const hasChanges = JSON.stringify(currentMarks) !== JSON.stringify(lastMarks);
+
+      let beforeRestoreMilestone: string | null = null;
+      let seq = history.length;
+      if (hasChanges) {
+        beforeRestoreMilestone = `web-ms-${milestones.length + 1}`;
+        const beforeMs: Milestone = {
+          id: beforeRestoreMilestone,
+          ts,
+          reason: "before_restore",
+          label: null,
+          upto: { "browser-local": Math.max(1, seq) },
+        };
+        milestones.push(beforeMs);
+        state.milestonesByPaper[paperId] = milestones;
+        state.snapshotsByKey[`${paperId}:${beforeRestoreMilestone}`] = currentMarks.map((m) => ({
+          ...m,
+        }));
+        if (currentPaper) {
+          state.studioSnapshotsByKey ??= {};
+          state.studioSnapshotsByKey[`${paperId}:${beforeRestoreMilestone}`] = {
+            highlights: currentPaper.highlights.map((h) => ({ ...h })),
+            strokes: currentPaper.strokes.map((s) => ({
+              ...s,
+              points: s.points.map((pt) => ({ ...pt })),
+            })),
+          };
+        }
+        seq += 1;
+        history.push({
+          v: 1,
+          id: `web-before-restore-${seq}`,
+          device: "browser-local",
+          seq,
+          ts,
+          author: "Web Reader",
+          type: "milestone",
+          payload: {
+            label: null,
+            reason: "before_restore",
+            upto: { "browser-local": Math.max(1, seq - 1) },
+          },
+        });
+      }
+
+      seq += 1;
+      history.push({
+        v: 1,
+        id: `web-restore-${seq}`,
+        device: "browser-local",
+        seq,
+        ts,
+        author: "Web Reader",
+        type: "milestone_restore",
+        payload: {
+          milestone: milestoneId,
+          seen: { "browser-local": Math.max(1, seq - 1) },
+        },
+      });
+      state.historyByPaper[paperId] = history;
+
+      if (currentPaper) {
+        const savedStudio = state.studioSnapshotsByKey?.[targetKey];
+        if (savedStudio) {
+          state.studioByPaper[paperId] = {
+            ...cloneStudioPaper(currentPaper),
+            highlights: savedStudio.highlights.map((h) => ({ ...h })),
+            strokes: savedStudio.strokes.map((s) => ({
+              ...s,
+              points: s.points.map((pt) => ({ ...pt })),
+            })),
+            updatedAt: ts,
+          };
+        } else {
+          state.studioByPaper[paperId] = applyRestoredMarksToStudioPaper(
+            currentPaper,
+            targetMarks,
+            ts,
+          );
+        }
+      }
+
+      persist();
+      return Promise.resolve({
+        restored: true,
+        beforeRestoreMilestone,
+        restoredMarks: targetMarks.map((m) => ({ ...m })),
+      });
+    },
+
     forgetPaper: (paperId: string) => {
       const hadData =
         Boolean(state.studioByPaper[paperId]) ||
@@ -315,11 +446,21 @@ export function createWebLocalStorageRpc(
         Boolean(state.milestonesByPaper[paperId]?.length);
       delete state.studioByPaper[paperId];
       delete state.notesByPaper[paperId];
+      if (state.noteRevisionsByPaper) {
+        delete state.noteRevisionsByPaper[paperId];
+      }
       delete state.milestonesByPaper[paperId];
       delete state.historyByPaper[paperId];
       for (const key of Object.keys(state.snapshotsByKey)) {
         if (key.startsWith(`${paperId}:`)) {
           delete state.snapshotsByKey[key];
+        }
+      }
+      if (state.studioSnapshotsByKey) {
+        for (const key of Object.keys(state.studioSnapshotsByKey)) {
+          if (key.startsWith(`${paperId}:`)) {
+            delete state.studioSnapshotsByKey[key];
+          }
         }
       }
       if (state.activePaperId === paperId) {
@@ -331,12 +472,55 @@ export function createWebLocalStorageRpc(
       return Promise.resolve(hadData ? 1 : 0);
     },
 
+    checkPurgeCleanup: () => Promise.resolve({ hiddenCount: 0, hiddenFiles: 0 }),
+    cleanupPurgedFiles: () => Promise.resolve(0),
+
     readNote: (paperId: string) => Promise.resolve(state.notesByPaper[paperId] ?? ""),
 
     saveNote: (paperId: string, content: string) => {
+      if (utf8ByteLength(content) > MAX_NOTE_BYTES) {
+        return Promise.reject(new ZoteroError("too_large"));
+      }
       state.notesByPaper[paperId] = content;
       persist();
       return Promise.resolve();
+    },
+
+    readNoteStatus: (paperId: string) => {
+      const fresh = storage ? hydrateSnapshot(storage, false) : state;
+      const diskContent = fresh.notesByPaper[paperId] ?? state.notesByPaper[paperId] ?? "";
+      const localContent = state.notesByPaper[paperId] ?? "";
+      const outsideEdit = Boolean(storage && diskContent !== localContent);
+      state.notesByPaper[paperId] = diskContent;
+      return Promise.resolve({
+        content: diskContent,
+        outsideEdit,
+        hash: noteHexDigest(diskContent),
+      });
+    },
+
+    saveNoteStatus: (paperId: string, content: string, expectedHash = null) => {
+      if (utf8ByteLength(content) > MAX_NOTE_BYTES) {
+        return Promise.reject(new ZoteroError("too_large"));
+      }
+      const fresh = storage ? hydrateSnapshot(storage, false) : state;
+      const prevContent = fresh.notesByPaper[paperId] ?? state.notesByPaper[paperId] ?? "";
+      const prevHash = noteHexDigest(prevContent);
+      const outsideEdit = Boolean(
+        expectedHash && prevContent.length > 0 && expectedHash !== prevHash,
+      );
+      if (outsideEdit) {
+        state.noteRevisionsByPaper ??= {};
+        const revisions = state.noteRevisionsByPaper[paperId] ?? [];
+        revisions.push(prevContent);
+        state.noteRevisionsByPaper[paperId] = revisions;
+      }
+      state.notesByPaper[paperId] = content;
+      persist();
+      return Promise.resolve({
+        hash: noteHexDigest(content),
+        outsideEdit,
+      });
     },
 
     exportObsidian: (paperId: string, title: string): Promise<ObsidianExportReport> => {
@@ -423,6 +607,17 @@ export function createWebLocalStorageRpc(
       state.milestonesByPaper[paperId] = existing;
       state.historyByPaper[paperId] = history;
       state.snapshotsByKey[`${paperId}:${msId}`] = marks.map((m) => ({ ...m }));
+      const liveStudio = state.studioByPaper[paperId];
+      if (liveStudio) {
+        state.studioSnapshotsByKey ??= {};
+        state.studioSnapshotsByKey[`${paperId}:${msId}`] = {
+          highlights: liveStudio.highlights.map((h) => ({ ...h })),
+          strokes: liveStudio.strokes.map((s) => ({
+            ...s,
+            points: s.points.map((pt) => ({ ...pt })),
+          })),
+        };
+      }
       persist();
       return Promise.resolve({ imported: marks.length, milestone: msId });
     },

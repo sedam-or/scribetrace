@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-note-status"
+description = "Enables the read_note_status command without any pre-configured scope."
+commands.allow = ["read_note_status"]
+
+[[permission]]
+identifier = "deny-read-note-status"
+description = "Denies the read_note_status command without any pre-configured scope."
+commands.deny = ["read_note_status"]

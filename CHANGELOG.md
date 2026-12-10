@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Milestone Restore (`R-13`, `spec/FORMAT.md` §3/§7):**
+  - Enabled typed `MilestoneRestorePayload` (`milestone_restore` with `milestone` + per-device `seen` map) across `src-core` (`event.rs`, `line.rs`, `active_view_events`, `marks_at_current_view`, `RestoreMilestone` use case) and validated against official `spec/vectors/good/milestone_restore.jsonl` plus bad restore vectors (`bad_payload_restore_not_uuid.jsonl`, `bad_payload_restore_zero_seen.jsonl`).
+  - Added `before_restore` milestone auto-capture on unsaved changes (enabling append-only *restore-of-restore*), live Studio highlight/stroke rollback (`sync_studio_after_restore` in `commands.rs`, `applyRestoredMarksToStudioPaper`), Tauri `restore_milestone` IPC command, Web Storage & Mock RPC `restoreMilestone`, and the **Restore this milestone** button & confirmation toast (`history.restore.done`) in `MilestoneTimeline.tsx`.
+- **Outside Note-Edit Detection & `512 KB` Limit (`R-14`):**
+  - Added `MAX_NOTE_BYTES` (`512 * 1024`), deterministic fingerprint tracking (`.sha256`), external revision preservation under `.scribetrace/notes/<paper>.revisions/`, and `StoreError::TooLarge` -> `SourceErrorCode::TooLarge` (`"too_large"`) across `notes_store.rs`, `read_note_status` / `save_note_status` Tauri commands, and Web/Mock adapters.
+  - Wired `notes.outside_edit` warning banners, `notes.too_large` (`512 KB`) inline error feedback, and subtle `obsidian.export.oneway` hints in `PaperPage.tsx` and `PaperStudioView.tsx`.
+- **Cross-Device Forget Cleanup Banner (`R-16`):**
+  - Added `FsHistoryStore::check_purge_cleanup` / `cleanup_purged_files`, `check_purge_cleanup` / `cleanup_purged_files` IPC commands, and the dismissible `forget.banner` (`Delete hidden files` / `Not now` / `Hidden files deleted.`) in `PaperPage.tsx`.
+- **Zero-Network Check for Updates & Privacy Summary (`R-22`):**
+  - Added `APP_VERSION` (`src/appVersion.ts`), `privacy.summary` in `SetupView.tsx`, and header **Check for updates** (`update.check.action` / `update.check.body`) panel opening `https://github.com/sedam-or/scribetrace/releases` on click with zero background network calls.
+  - Activated all 11 remaining `R-13`/`R-14`/`R-16`/`R-22` localization keys from `PENDING_UNUSED_KEYS` in `tests-ui/strings.test.ts` and added unit + Chrome E2E verification (`tests-ui/issue6Features.test.tsx`, `src-tauri/tests/ipc_slice1.rs`).
 - **Linux WebKitGTK Idle Memory & CI Diagnostics (`src-tauri/src/lib.rs`, `e2e/lib/process_tree.mjs`, `docs/adr/0014-linux-idle-memory-budget.md`):**
   - Added `configure_linux_webview` on Linux startup to configure `webkit2gtk::CacheModel::DocumentViewer` and disable unused WebKit subsystems (`page_cache`, `webgl`, `webrtc`, `webaudio`, `media*`, `encrypted_media`, `html5_database`, `offline_web_application_cache`, `dns_prefetching`), keeping GPU compositing defaults untouched while cutting `WebKitWebProcess` PSS by `~11 MB` (`112.71 MB` → `101.44 MB` on CI).
   - Added `/proc/<pid>/smaps` top-mapping diagnostics and `measureTreeSoftwareGlMb` in `ProcessTreeMetrics` so `e2e/test_walking_skeleton.mjs` separates Mesa software LLVMpipe (`libLLVM*`, `libgallium*`, `swrast_dri*`, `libz3*`) overhead under `LIBGL_ALWAYS_SOFTWARE=1` while preserving the strict `<= 200 MB` app + WebKitGTK gate and a `<= 250 MB` total raw ceiling.

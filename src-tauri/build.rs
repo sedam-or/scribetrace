@@ -21,6 +21,11 @@ fn main() {
         "save_studio_paper",
         "list_studio_papers",
         "record_studio_milestone",
+        "restore_milestone",
+        "read_note_status",
+        "save_note_status",
+        "check_purge_cleanup",
+        "cleanup_purged_files",
     ]);
     if let Err(err) = tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
     {

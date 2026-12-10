@@ -93,7 +93,6 @@ const PENDING_UNUSED_KEYS: ReadonlySet<string> = new Set([
   "history.milestone.created",
   "history.origin.zotero",
   "history.skipped_lines",
-  "history.restore.done",
   "quote.copy.no_key",
   "quote.copy.missing_author",
   // The real paper title is displayed as the heading, so a separate field label is unnecessary.
@@ -105,18 +104,8 @@ const PENDING_UNUSED_KEYS: ReadonlySet<string> = new Set([
   "link.confirm.body",
   "link.confirm.cancel",
   "link.confirm.open",
-  "notes.outside_edit",
-  "notes.too_large",
-  "forget.banner",
-  "forget.banner.action",
-  "forget.banner.dismiss",
-  "forget.banner.done",
   "obsidian.export.choose",
   "obsidian.export.refused",
-  "obsidian.export.oneway",
-  "update.check.action",
-  "update.check.body",
-  "privacy.summary",
 ]);
 
 test("every en.json key is either used in src/ or declared in PENDING_UNUSED_KEYS", () => {

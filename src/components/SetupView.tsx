@@ -155,6 +155,9 @@ export function SetupView({
         <div className="st-zotero-section-head">
           <h2>{t("setup.zotero.section")}</h2>
           <p>{t("setup.zotero.desc")}</p>
+          <p className="st-privacy-summary" data-testid="privacy-summary">
+            {t("privacy.summary")}
+          </p>
         </div>
         <ol className="st-setup-steps" aria-label={t("setup.title")}>
           <li className="st-setup-step-card" data-testid="setup-step-1">

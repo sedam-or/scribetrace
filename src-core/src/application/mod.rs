@@ -15,7 +15,9 @@ pub use external_links::{
     PaperLinkAvailability,
 };
 pub use import::{ImportMarks, ImportReport};
-pub use milestones::{diff_milestones, list_milestones, ForgetPaper, RenameMilestone};
+pub use milestones::{
+    diff_milestones, list_milestones, ForgetPaper, RenameMilestone, RestoreMilestone, RestoreReport,
+};
 pub use ports::{
     AppError, Clock, DeviceStore, HistoryStore, IdGenerator, LogWriter, PaperItem, ReadReport,
     SourceError, SourceErrorCode, StoreError, ZoteroSource,

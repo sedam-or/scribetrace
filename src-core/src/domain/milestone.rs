@@ -101,16 +101,52 @@ pub fn milestones(display_events: &[Event]) -> Vec<Milestone> {
 
 /// True when the history has changed since the last milestone: a mark was imported with a `seq`
 /// above that milestone's cut. Before any milestone, any mark counts as a change.
-/// Renames and milestones themselves are not changes to the paper's content.
+/// Renames, restores, and milestones themselves are not mark additions.
 pub fn changed_since_last(display_events: &[Event]) -> bool {
+    let active = active_view_events(display_events);
     let cut = milestones(display_events)
         .last()
         .map(|m| m.upto.clone())
         .unwrap_or_default();
-    display_events.iter().any(|ev| {
+    active.iter().any(|ev| {
         matches!(ev.body, EventBody::MarkImport(_))
             && ev.seq > cut.get(&ev.device).copied().unwrap_or(0)
     })
+}
+
+/// Projects `display_events` through the latest valid `milestone_restore` in display order
+/// (`spec/FORMAT.md` §7). Returns visible events belonging to the target milestone state plus any
+/// events written after the restorer looked (`seq > seen[device]`).
+pub fn active_view_events(display_events: &[Event]) -> Vec<Event> {
+    let all_milestones = milestones(display_events);
+    let last_restore = display_events.iter().rev().find_map(|ev| match &ev.body {
+        EventBody::MilestoneRestore(payload) => all_milestones
+            .iter()
+            .find(|m| m.id == payload.milestone)
+            .map(|target| (target, payload)),
+        _ => None,
+    });
+
+    let Some((target, restore)) = last_restore else {
+        return display_events.to_vec();
+    };
+
+    display_events
+        .iter()
+        .filter(|ev| {
+            let in_target = ev.seq <= target.upto.get(&ev.device).copied().unwrap_or(0);
+            let post_restore = ev.seq > restore.seen.get(&ev.device).copied().unwrap_or(0);
+            in_target || post_restore
+        })
+        .cloned()
+        .collect()
+}
+
+/// Reconstructs the deduplicated marks currently active after applying the latest valid restore
+/// (`spec/FORMAT.md` §7), or all visible marks if no restore has occurred.
+pub fn marks_at_current_view(display_events: &[Event]) -> Vec<Mark> {
+    let active = active_view_events(display_events);
+    marks_at_cut(&active, &cut_of(&active))
 }
 
 /// Reconstructs the deduplicated marks present at `cut` in display order.

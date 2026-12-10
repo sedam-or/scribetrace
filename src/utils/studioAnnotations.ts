@@ -225,3 +225,79 @@ export function normalizeHighlightColor(color: string): StudioHighlightColor {
   if (lower === "green" || lower === "red") return lower;
   return "yellow";
 }
+
+export const MAX_NOTE_BYTES = 512 * 1024;
+
+export function utf8ByteLength(text: string): number {
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).length;
+  }
+  return text.length;
+}
+
+/** Deterministic zero-dependency note digest used to detect concurrent external edits. */
+export function noteHexDigest(text: string): string {
+  const bytes =
+    typeof TextEncoder !== "undefined"
+      ? new TextEncoder().encode(text)
+      : Array.from(text, (ch) => ch.charCodeAt(0) & 0xff);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < bytes.length; i += 1) {
+    const b = bytes[i] ?? 0;
+    h1 = Math.imul(h1 ^ b, 0x01000193) >>> 0;
+    h2 = (Math.imul(h2, 0x85ebca6b) ^ b) >>> 0;
+  }
+  return `${bytes.length.toString(16)}-${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}`;
+}
+
+function mapMarkColorToStudio(color: string | null | undefined): StudioHighlightColor {
+  const lower = (color ?? "").trim().toLowerCase();
+  if (lower === "#2b8a3e" || lower === "green") return "green";
+  if (lower === "#c92a2a" || lower === "red") return "red";
+  return "yellow";
+}
+
+/** Synchronizes live Studio highlights and strokes to match restored milestone marks. */
+export function applyRestoredMarksToStudioPaper(
+  paper: StudioPaperState,
+  restoredMarks: Mark[],
+  now = new Date().toISOString(),
+): StudioPaperState {
+  const restoredKeys = new Set(restoredMarks.map((m) => m.key));
+  const nextHighlights: StudioHighlight[] = paper.highlights
+    .filter((hl) => restoredKeys.has(sanitizeMarkKey(`st_hl_${hl.id}`)) || restoredKeys.has(hl.id))
+    .map((hl) => ({ ...hl }));
+
+  const nextStrokes = paper.strokes
+    .filter((st) => restoredKeys.has(sanitizeMarkKey(`st_ink_${st.id}`)) || restoredKeys.has(st.id))
+    .map((st) => ({ ...st, points: st.points.map((pt) => ({ ...pt })) }));
+
+  for (const mark of restoredMarks) {
+    if (mark.kind === "ink") continue;
+    const exists = nextHighlights.some(
+      (hl) => sanitizeMarkKey(`st_hl_${hl.id}`) === mark.key || hl.id === mark.key,
+    );
+    if (!exists) {
+      nextHighlights.push({
+        id: mark.key.startsWith("st_hl_") ? mark.key.slice(6) : mark.key,
+        page: (mark.page_index ?? 0) + 1,
+        color: mapMarkColorToStudio(mark.color),
+        quote: mark.text ?? "",
+        note: mark.comment ?? "",
+        ts: mark.added ?? now,
+        paragraphIndex: null,
+        startOffset: null,
+        endOffset: null,
+      });
+    }
+  }
+
+  return {
+    ...paper,
+    bodyParagraphs: [...paper.bodyParagraphs],
+    highlights: nextHighlights,
+    strokes: nextStrokes,
+    updatedAt: now,
+  };
+}

@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 
-import type { ExternalOpenOutcome, ObsidianExportReport, PaperItem, PaperLinkKind } from "../rpc/types.ts";
+import {
+  ZoteroError,
+  type ExternalOpenOutcome,
+  type NoteReadResult,
+  type NoteSaveResult,
+  type ObsidianExportReport,
+  type PaperItem,
+  type PaperLinkKind,
+  type PurgeCleanupStatus,
+} from "../rpc/types.ts";
 import { t } from "../strings.ts";
 import { formatQuoteWithPreset, type QuotePreset } from "../utils/quotes.ts";
 import { Button } from "./Button.tsx";
@@ -28,6 +37,14 @@ export interface PaperPageProps {
   onShowHistory: (paperId: string) => void;
   onReadNote?: (paperId: string) => Promise<string>;
   onSaveNote?: (paperId: string, content: string) => Promise<void>;
+  onReadNoteStatus?: (paperId: string) => Promise<NoteReadResult>;
+  onSaveNoteStatus?: (
+    paperId: string,
+    content: string,
+    expectedHash?: string | null,
+  ) => Promise<NoteSaveResult>;
+  onCheckPurgeCleanup?: (paperId: string) => Promise<PurgeCleanupStatus>;
+  onCleanupPurgedFiles?: (paperId: string) => Promise<number>;
   onExportObsidian?: (paperId: string, title: string) => Promise<ObsidianExportReport | null>;
   onForgetPaper?: (paperId: string) => Promise<number>;
   error?: PaperPageError | null;
@@ -44,6 +61,10 @@ export function PaperPage({
   onShowHistory,
   onReadNote,
   onSaveNote,
+  onReadNoteStatus,
+  onSaveNoteStatus,
+  onCheckPurgeCleanup,
+  onCleanupPurgedFiles,
   onExportObsidian,
   onForgetPaper,
   error,
@@ -52,6 +73,11 @@ export function PaperPage({
   const [resolvingPdf, setResolvingPdf] = useState(false);
   const [preset, setPreset] = useState<QuotePreset>("obsidian");
   const [noteText, setNoteText] = useState("");
+  const [noteHash, setNoteHash] = useState<string | null>(null);
+  const [noteOutsideEdit, setNoteOutsideEdit] = useState(false);
+  const [noteTooLargeError, setNoteTooLargeError] = useState(false);
+  const [purgeHiddenFiles, setPurgeHiddenFiles] = useState(0);
+  const [purgeDismissed, setPurgeDismissed] = useState(false);
   const [confirmForget, setConfirmForget] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -59,15 +85,43 @@ export function PaperPage({
     let cancelled = false;
     setConfirmForget(false);
     setNotice(null);
-    if (!onReadNote) {
+    setNoteOutsideEdit(false);
+    setNoteTooLargeError(false);
+    setPurgeHiddenFiles(0);
+    setPurgeDismissed(false);
+
+    if (onReadNoteStatus) {
+      void onReadNoteStatus(paper.id).then((loaded) => {
+        if (!cancelled) {
+          setNoteText(loaded.content);
+          setNoteHash(loaded.hash);
+          setNoteOutsideEdit(loaded.outsideEdit);
+        }
+      });
+    } else if (onReadNote) {
+      void onReadNote(paper.id).then((text) => {
+        if (!cancelled) {
+          setNoteText(text);
+          setNoteHash(null);
+        }
+      });
+    } else {
       setNoteText("");
-      return () => { cancelled = true; };
+      setNoteHash(null);
     }
-    void onReadNote(paper.id).then((text) => {
-      if (!cancelled) setNoteText(text);
-    });
+
+    if (onCheckPurgeCleanup) {
+      void onCheckPurgeCleanup(paper.id).then(
+        (status) => {
+          if (!cancelled && status.hiddenFiles > 0) {
+            setPurgeHiddenFiles(status.hiddenFiles);
+          }
+        },
+        () => {},
+      );
+    }
     return () => { cancelled = true; };
-  }, [paper.id, onReadNote]);
+  }, [paper.id, onReadNote, onReadNoteStatus, onCheckPurgeCleanup]);
 
   const requestLink = async (kind: PaperLinkKind) => {
     setOpening(true);
@@ -109,9 +163,31 @@ export function PaperPage({
   };
 
   const handleSaveNote = async () => {
-    if (!onSaveNote) return;
-    await onSaveNote(paper.id, noteText);
-    setNotice(t("notes.saved"));
+    if (!onSaveNoteStatus && !onSaveNote) return;
+    setNoteTooLargeError(false);
+    try {
+      if (onSaveNoteStatus) {
+        const res = await onSaveNoteStatus(paper.id, noteText, noteHash);
+        setNoteHash(res.hash);
+        if (res.outsideEdit) setNoteOutsideEdit(true);
+      } else if (onSaveNote) {
+        await onSaveNote(paper.id, noteText);
+      }
+      setNotice(t("notes.saved"));
+    } catch (err) {
+      if (err instanceof ZoteroError && err.code === "too_large") {
+        setNoteTooLargeError(true);
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const handleCleanupPurgedFiles = async () => {
+    if (!onCleanupPurgedFiles) return;
+    await onCleanupPurgedFiles(paper.id);
+    setPurgeHiddenFiles(0);
+    setNotice(t("forget.banner.done"));
   };
 
   const handleExportObsidian = async () => {
@@ -281,6 +357,30 @@ export function PaperPage({
       {error && <ErrorBanner title={error.title} body={error.body} />}
       {notice && <ToastNotice message={notice} visible onDismiss={() => setNotice(null)} />}
 
+      {purgeHiddenFiles > 0 && !purgeDismissed && onCleanupPurgedFiles && (
+        <section className="st-purge-cleanup-banner" role="status" data-testid="purge-cleanup-banner">
+          <p>{t("forget.banner", { paper: paper.title, count: purgeHiddenFiles })}</p>
+          <div className="st-purge-cleanup-actions">
+            <Button
+              size="small"
+              variant="destructive"
+              onClick={() => void handleCleanupPurgedFiles()}
+              data-testid="cleanup-purged-btn"
+            >
+              {t("forget.banner.action")}
+            </Button>
+            <Button
+              size="small"
+              variant="ghost"
+              onClick={() => setPurgeDismissed(true)}
+              data-testid="dismiss-purge-banner-btn"
+            >
+              {t("forget.banner.dismiss")}
+            </Button>
+          </div>
+        </section>
+      )}
+
       {/* Structured Action Rows — Zero Awkward Gaps */}
       <section className="st-paper-action-panel" aria-labelledby="paper-reading-actions-label">
         <div className="st-paper-action-group">
@@ -330,14 +430,19 @@ export function PaperPage({
             <span className="st-action-group-label">{t("paper.actions.history")}</span>
             <div className="st-paper-secondary-actions">
               {onExportObsidian && (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => void handleExportObsidian()}
-                  data-testid="export-obsidian-btn"
-                >
-                  {t("obsidian.export.action")}
-                </Button>
+                <div className="st-obsidian-export-wrap">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    onClick={() => void handleExportObsidian()}
+                    data-testid="export-obsidian-btn"
+                  >
+                    {t("obsidian.export.action")}
+                  </Button>
+                  <span className="st-field-hint" data-testid="obsidian-oneway-hint">
+                    {t("obsidian.export.oneway")}
+                  </span>
+                </div>
               )}
               {onForgetPaper && !confirmForget && (
                 <Button
@@ -393,7 +498,7 @@ export function PaperPage({
       </section>
 
       {/* Plain Markdown Notes (R-14) */}
-      {onSaveNote && (
+      {(onSaveNoteStatus || onSaveNote) && (
         <section className="st-notes-box" aria-labelledby="paper-notes-title">
           <div className="st-notes-header">
             <h2 id="paper-notes-title">{t("notes.title")}</h2>
@@ -401,11 +506,24 @@ export function PaperPage({
               {t("notes.save.action")}
             </Button>
           </div>
+          {noteOutsideEdit && (
+            <p className="st-note-alert is-warning" role="status" data-testid="note-outside-edit-notice">
+              {t("notes.outside_edit")}
+            </p>
+          )}
+          {noteTooLargeError && (
+            <p className="st-note-alert is-error" role="alert" data-testid="note-too-large-error">
+              {t("notes.too_large", { limit: "512 KB" })}
+            </p>
+          )}
           <textarea
             className="st-notes-textarea"
             rows={5}
             value={noteText}
-            onChange={(event) => setNoteText(event.currentTarget.value)}
+            onChange={(event) => {
+              setNoteText(event.currentTarget.value);
+              if (noteTooLargeError) setNoteTooLargeError(false);
+            }}
             placeholder={t("notes.placeholder")}
             data-testid="notes-textarea"
           />

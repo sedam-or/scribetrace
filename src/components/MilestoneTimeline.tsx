@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 
 import type { Rpc } from "../rpc/rpc.ts";
-import { ZoteroError, type DiffLine, type Mark, type Milestone, type MilestoneDiff, type MilestoneReason } from "../rpc/types.ts";
+import {
+  ZoteroError,
+  type DiffLine,
+  type Mark,
+  type Milestone,
+  type MilestoneDiff,
+  type MilestoneReason,
+  type RestoreReport,
+} from "../rpc/types.ts";
 import { t, type StringKey } from "../strings.ts";
 import { formatMilestoneDiffMarkdown } from "../utils/quotes.ts";
 import { Button } from "./Button.tsx";
@@ -72,6 +80,8 @@ export interface MilestoneTimelineListProps {
   onToChange: (id: string) => void;
   onCompare: () => void;
   onRenameMilestone?: (milestoneId: string, label: string) => void;
+  onRestoreMilestone?: (milestoneId: string) => void;
+  restoringId?: string | null;
 }
 
 export function MilestoneTimelineList({
@@ -84,6 +94,8 @@ export function MilestoneTimelineList({
   onToChange,
   onCompare,
   onRenameMilestone,
+  onRestoreMilestone,
+  restoringId = null,
 }: MilestoneTimelineListProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -120,6 +132,17 @@ export function MilestoneTimelineList({
                 >
                   {t("history.timeline.compare")}
                 </Button>
+                {onRestoreMilestone && (
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    disabled={restoringId === milestone.id}
+                    onClick={() => onRestoreMilestone(milestone.id)}
+                    data-testid={`restore-milestone-${milestone.id}`}
+                  >
+                    {t("history.restore.action")}
+                  </Button>
+                )}
               </div>
             </div>
             {renamingId === milestone.id && onRenameMilestone && (
@@ -184,16 +207,18 @@ export interface MilestoneTimelineProps {
   rpc: Rpc;
   paperId: string;
   paperTitle?: string;
+  onRestored?: (report: RestoreReport) => void;
 }
 
-/** Loads and compares milestones through the typed RPC. All mark text is rendered inert. */
-export function MilestoneTimeline({ rpc, paperId, paperTitle }: MilestoneTimelineProps) {
+/** Loads, compares, and restores milestones through the typed RPC. All mark text is rendered inert. */
+export function MilestoneTimeline({ rpc, paperId, paperTitle, onRestored }: MilestoneTimelineProps) {
   const [timelineState, setTimelineState] = useState<TimelineState>({ kind: "loading" });
   const [activeMilestoneId, setActiveMilestoneId] = useState<string | null>(null);
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [diffState, setDiffState] = useState<DiffState>({ kind: "idle" });
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   const loadMilestones = (cancelledRef?: { cancelled: boolean }) => {
     setTimelineState({ kind: "loading" });
@@ -224,6 +249,25 @@ export function MilestoneTimeline({ rpc, paperId, paperTitle }: MilestoneTimelin
     const trimmed = label.trim();
     await rpc.renameMilestone(paperId, milestoneId, trimmed.length > 0 ? trimmed : null);
     loadMilestones();
+  };
+
+  const handleRestoreMilestone = async (milestoneId: string) => {
+    if (!rpc.restoreMilestone) return;
+    setRestoringId(milestoneId);
+    try {
+      const report = await rpc.restoreMilestone(paperId, milestoneId);
+      if (report.restored) {
+        loadMilestones();
+        setDiffState({ kind: "idle" });
+        setCopyNotice(t("history.restore.done"));
+        onRestored?.(report);
+      }
+    } catch (error) {
+      const code = error instanceof ZoteroError ? error.code : "internal";
+      setDiffState({ kind: "error", code });
+    } finally {
+      setRestoringId(null);
+    }
   };
 
   const handleCopyDiff = async (diff: MilestoneDiff) => {
@@ -311,9 +355,17 @@ export function MilestoneTimeline({ rpc, paperId, paperTitle }: MilestoneTimelin
         onToChange={updateToMilestone}
         onCompare={() => void compareMilestones()}
         onRenameMilestone={rpc.renameMilestone ? (id, label) => void handleRenameMilestone(id, label) : undefined}
+        onRestoreMilestone={rpc.restoreMilestone ? (id) => void handleRestoreMilestone(id) : undefined}
+        restoringId={restoringId}
       />
 
-      {copyNotice && <ToastNotice message={copyNotice} visible />}
+      {copyNotice && (
+        <ToastNotice
+          message={copyNotice}
+          visible
+          onDismiss={() => setCopyNotice(null)}
+        />
+      )}
 
       {diffState.kind === "loading" && <p role="status">{t("history.timeline.loading")}</p>}
       {diffState.kind === "error" && diffState.code === "same" && (

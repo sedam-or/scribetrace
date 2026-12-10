@@ -87,9 +87,14 @@ fn import_then_read_round_trips_through_ipc() {
             "allow-load-studio-paper",
             "allow-save-studio-paper",
             "allow-list-studio-papers",
-            "allow-record-studio-milestone"
+            "allow-record-studio-milestone",
+            "allow-restore-milestone",
+            "allow-read-note-status",
+            "allow-save-note-status",
+            "allow-check-purge-cleanup",
+            "allow-cleanup-purged-files"
         ],
-        "Capabilities allowlist must strictly match the 20 allowed commands"
+        "Capabilities allowlist must strictly match the 25 allowed commands"
     );
 
     // SEC-18: switch_workspace must reject paths not approved by choose_folder.
@@ -265,4 +270,153 @@ fn import_then_read_round_trips_through_ipc() {
     .unwrap();
     assert_eq!(studio_report["imported"], 1);
     assert!(studio_report["milestone"].is_string());
+    let first_studio_ms = studio_report["milestone"].as_str().unwrap().to_owned();
+
+    // Add a second highlight + save second milestone, then restore back to first milestone (R-13).
+    let mut updated_studio = loaded_studio.clone();
+    updated_studio["highlights"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "hl_2",
+            "page": 1,
+            "color": "green",
+            "quote": "self-attention layers",
+            "note": "Follow-up",
+            "ts": "2026-12-01T00:01:00Z"
+        }));
+    call(
+        "save_studio_paper",
+        serde_json::json!({ "state": updated_studio }),
+    )
+    .unwrap();
+    call(
+        "record_studio_milestone",
+        serde_json::json!({
+            "paperId": "doi_10_48550_arxiv_1706_03762",
+            "doi": "10.48550/arXiv.1706.03762",
+            "label": "Second studio pass",
+            "marks": [
+                studio_report_mark(),
+                {
+                    "key": "st_hl_2",
+                    "kind": "highlight",
+                    "text": "self-attention layers",
+                    "comment": "Follow-up",
+                    "color": "#2b8a3e",
+                    "page_index": 0,
+                    "added": "2026-12-01T00:01:00Z",
+                    "modified": null
+                }
+            ]
+        }),
+    )
+    .unwrap();
+
+    let restore_res = call(
+        "restore_milestone",
+        serde_json::json!({
+            "paperId": "doi_10_48550_arxiv_1706_03762",
+            "milestoneId": first_studio_ms
+        }),
+    )
+    .unwrap();
+    assert_eq!(restore_res["restored"], true);
+    assert_eq!(restore_res["restoredMarks"].as_array().unwrap().len(), 1);
+    let synced_after_restore = call(
+        "load_studio_paper",
+        serde_json::json!({"paperId": "doi_10_48550_arxiv_1706_03762"}),
+    )
+    .unwrap();
+    assert_eq!(
+        synced_after_restore["highlights"].as_array().unwrap().len(),
+        1
+    );
+
+    // Note external-edit warning & strict 512 KB cap (R-14).
+    let saved_note = call(
+        "save_note_status",
+        serde_json::json!({
+            "paperId": "doi_10_48550_arxiv_1706_03762",
+            "content": "Initial note",
+            "expectedHash": null
+        }),
+    )
+    .unwrap();
+    assert_eq!(saved_note["outsideEdit"], false);
+
+    let note_path = workspace
+        .path()
+        .join(".scribetrace/notes/doi_10_48550_arxiv_1706_03762.md");
+    std::fs::write(&note_path, "Edited by another app").unwrap();
+    let note_status = call(
+        "read_note_status",
+        serde_json::json!({"paperId": "doi_10_48550_arxiv_1706_03762"}),
+    )
+    .unwrap();
+    assert_eq!(note_status["outsideEdit"], true);
+    assert_eq!(note_status["content"], "Edited by another app");
+
+    let oversized = "x".repeat(512 * 1024 + 16);
+    let too_large_err = tauri::test::get_ipc_response(
+        &webview,
+        request(
+            "save_note_status",
+            serde_json::json!({
+                "paperId": "doi_10_48550_arxiv_1706_03762",
+                "content": oversized,
+                "expectedHash": null
+            }),
+        ),
+    )
+    .unwrap_err();
+    assert_eq!(too_large_err["code"], "too_large");
+
+    // Cross-device synced purge cleanup banner & deletion (R-16).
+    let local_device = events[0]["device"].as_str().unwrap();
+    let peer_file = workspace
+        .path()
+        .join(".scribetrace/papers/z_6WG6QNHB/peer-laptop.jsonl");
+    let purge_line = serde_json::json!({
+        "v": 1,
+        "id": "00000000-0000-4000-8000-000000000999",
+        "device": "peer-laptop",
+        "seq": 1,
+        "ts": "2026-12-02T00:00:00Z",
+        "author": "Me",
+        "type": "purge",
+        "payload": {
+            "covers": {
+                local_device: 4
+            }
+        }
+    });
+    std::fs::write(&peer_file, format!("{purge_line}\n")).unwrap();
+
+    let cleanup_status = call(
+        "check_purge_cleanup",
+        serde_json::json!({"paperId": "z_6WG6QNHB"}),
+    )
+    .unwrap();
+    assert_eq!(cleanup_status["hiddenFiles"], 1);
+    let deleted = call(
+        "cleanup_purged_files",
+        serde_json::json!({"paperId": "z_6WG6QNHB"}),
+    )
+    .unwrap();
+    assert_eq!(deleted, 1);
+    assert!(peer_file.exists(), "purge tombstone file must remain");
+}
+
+fn studio_report_mark() -> serde_json::Value {
+    serde_json::json!({
+        "key": "st_hl_1",
+        "kind": "highlight",
+        "text": "dominant sequence transduction models",
+        "comment": "Core claim",
+        "color": "#ffd400",
+        "page_index": 0,
+        "added": "2026-12-01T00:00:00Z",
+        "modified": null
+    })
 }

@@ -52,6 +52,15 @@ pub struct MilestoneRenamePayload {
     pub label: Option<String>,
 }
 
+/// Payload for a `milestone_restore` event (`spec/FORMAT.md` §3 & §7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MilestoneRestorePayload {
+    /// The `id` of the milestone whose state is restored.
+    pub milestone: String,
+    /// For each device visible to the restorer, the highest `seq` seen at restore time.
+    pub seen: BTreeMap<DeviceId, u64>,
+}
+
 fn default_author() -> String {
     DEFAULT_AUTHOR.to_string()
 }
@@ -85,6 +94,8 @@ pub enum EventBody {
     Milestone(MilestonePayload),
     /// Gives or changes a milestone's name; adds a line, edits none (slice 6, R-11).
     MilestoneRename(MilestoneRenamePayload),
+    /// Restores the active view back to a past milestone (slice 10, R-13).
+    MilestoneRestore(MilestoneRestorePayload),
     /// The paper's DOI and PDF attachment key; latest per device wins (`spec/FORMAT.md` §3, #30).
     PaperMetadata(PaperMetadataPayload),
 }
