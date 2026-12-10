@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unit & Browser E2E Coverage (`tests-ui/fullPaperReader.test.tsx`):** Added unit assertions for `/ToUnicode` CMap `bfchar`/`bfrange` parsing, CID hex decoding, nested citation brackets (`[13]`), and two-column paragraph ordering, verified alongside headless Chrome upload + highlight + `page.reload()` IndexedDB blob restoration (`dist-pages/`).
 
 ### Fixed
+- **Supply-Chain Advisory Patch (`Cargo.lock`):** Updated `serde_json` from `1.0.154` to `1.0.157` to resolve `RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, and `RUSTSEC-2026-0659` in `cargo deny` / `cargo audit`.
 - **Linux Launcher Arena/JIT Tuning & CI macOS Stability (`src-tauri/desktop.template`, `e2e/`, `.github/workflows/`):** Set `MALLOC_ARENA_MAX=2`, `G_SLICE=always-malloc`, `JSC_useDFGJIT=0`, and `JSC_useFTLJIT=0` (keeping Baseline JIT, Gigacage, and WebAssembly active) across Linux launcher/E2E runners; added explicit `timeout-minutes: 30` and Cargo registry caching (`actions/cache`) on `CI` cross-platform runners to prevent `macos-latest` starvation.
 - **Nested Bracket Citations in `TJ` Arrays (`src/utils/fullPaperExtractor.ts`):** Updated the `TJ` array pattern so citation brackets inside PDF text arrays (e.g., `[(Self-attention connects [13] and gated) ... ]TJ`) do not terminate extraction early.
 
