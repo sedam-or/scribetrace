@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
-import { t } from "../strings.ts";
+import { t, useLocale, type Locale } from "../strings.ts";
 import { Button } from "./Button.tsx";
 
 export type ThemeMode = "system" | "light" | "sepia" | "dark";
@@ -38,12 +38,19 @@ export function AppShell({
   defaultTheme = "system",
   hideSidebar = false,
 }: AppShellProps) {
+  const [locale, setLocale] = useLocale();
   const [theme, setTheme] = useState<ThemeMode>(() => loadInitialTheme(defaultTheme));
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 760 : true,
   );
   const [navWidth, setNavWidth] = useState(DEFAULT_NAV_WIDTH);
   const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -150,6 +157,16 @@ export function AppShell({
         <div className="st-header-controls">
           {headerActions}
           <select
+            className="st-theme-select st-locale-select"
+            aria-label={t("app.locale.label")}
+            value={locale}
+            onChange={(event) => setLocale(event.currentTarget.value as Locale)}
+            data-testid="locale-select"
+          >
+            <option value="en">EN</option>
+            <option value="id">ID</option>
+          </select>
+          <select
             className="st-theme-select"
             aria-label={t("app.theme.label")}
             value={theme}
@@ -173,7 +190,7 @@ export function AppShell({
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label="Resize sidebar"
+              aria-label={t("app.sidebar.resize")}
               aria-valuemin={MIN_NAV_WIDTH}
               aria-valuemax={MAX_NAV_WIDTH}
               aria-valuenow={navWidth}

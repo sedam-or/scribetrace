@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import rawStrings from "../src/strings/en.json" with { type: "json" };
-import { t } from "../src/strings.ts";
+import idStrings from "../src/strings/id.json" with { type: "json" };
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AppShell } from "../src/components/AppShell.tsx";
+import { getLocale, setLocale, t } from "../src/strings.ts";
 
 test("t() returns plain strings correctly", () => {
   assert.equal(t("app.name"), "ScribeTrace");
@@ -154,4 +158,53 @@ test("every en.json key is either used in src/ or declared in PENDING_UNUSED_KEY
     [],
     `Keys in PENDING_UNUSED_KEYS are now used in src/ and must be removed from PENDING: ${obsoletePending.join(", ")}`,
   );
+});
+
+test("id.json has 100% key and placeholder parity with en.json and passes BRAND.md rules", () => {
+  const enEntries = Object.entries(rawStrings).filter(([k]) => k !== "_meta") as Array<[string, string]>;
+  const idMap = idStrings as Record<string, unknown>;
+  const enKeys = new Set(enEntries.map(([k]) => k));
+  const idKeys = Object.keys(idMap).filter((k) => k !== "_meta");
+
+  const missingInId = enEntries.map(([k]) => k).filter((k) => !(k in idMap));
+  const extraInId = idKeys.filter((k) => !enKeys.has(k));
+  assert.deepEqual(missingInId, [], `Missing keys in id.json: ${missingInId.join(", ")}`);
+  assert.deepEqual(extraInId, [], `Unexpected extra keys in id.json: ${extraInId.join(", ")}`);
+
+  const extractPlaceholders = (s: string) =>
+    Array.from(s.matchAll(/\{([a-zA-Z0-9_]+)\}/g), (m) => m[1]!).sort();
+
+  for (const [key, enVal] of enEntries) {
+    const idVal = idMap[key];
+    assert.equal(typeof idVal, "string", `id.json key "${key}" must be a string`);
+    if (typeof idVal !== "string") continue;
+    assert.ok(idVal.length > 0, `id.json key "${key}" cannot be empty`);
+    assert.deepEqual(
+      extractPlaceholders(idVal),
+      extractPlaceholders(enVal),
+      `Placeholder mismatch for key "${key}" between en.json and id.json`,
+    );
+  }
+
+  const idJsonStr = JSON.stringify(idStrings);
+  assert.doesNotMatch(idJsonStr, /verifiable history|tamper-proof|blockchain/i);
+});
+
+test("setLocale switches t() between EN and ID immediately and AppShell exposes locale selector", () => {
+  const original = getLocale();
+  try {
+    setLocale("id");
+    assert.equal(t("papers.import.action"), "Impor mark");
+    assert.equal(t("setup.connected", { count: 3 }), "Terhubung, 3 makalah.");
+    const idHtml = renderToStaticMarkup(
+      createElement(AppShell, { navContent: createElement("div"), children: createElement("div") }),
+    );
+    assert.match(idHtml, /data-testid="locale-select"/);
+    assert.match(idHtml, /Ingat bagaimana pemahaman bacaan Anda berkembang\./);
+
+    setLocale("en");
+    assert.equal(t("papers.import.action"), "Import marks");
+  } finally {
+    setLocale(original);
+  }
 });

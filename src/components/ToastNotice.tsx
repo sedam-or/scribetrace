@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { t } from "../strings.ts";
+
 export interface ToastNoticeProps {
   message: string;
   visible: boolean;
@@ -42,7 +44,7 @@ export function ToastNotice({
           type="button"
           onClick={onDismiss}
           className="st-toast-close"
-          aria-label="Dismiss notice"
+          aria-label={t("app.toast.dismiss")}
         >
           <svg
             viewBox="0 0 24 24"

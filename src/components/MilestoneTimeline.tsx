@@ -10,7 +10,7 @@ import {
   type MilestoneReason,
   type RestoreReport,
 } from "../rpc/types.ts";
-import { t, type StringKey } from "../strings.ts";
+import { getLocale, t, type StringKey } from "../strings.ts";
 import { formatMilestoneDiffMarkdown } from "../utils/quotes.ts";
 import { Button } from "./Button.tsx";
 import { EmptyState } from "./EmptyState.tsx";
@@ -43,7 +43,7 @@ function getMilestoneName(milestone: Milestone): string {
 function formatMilestoneTime(timestamp: string): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return timestamp;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getLocale() === "id" ? "id-ID" : undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);

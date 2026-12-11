@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Full Bahasa Indonesia Localization & Live Language Switcher (`src/strings/id.json`, `src/strings.ts`, `AppShell.tsx`):**
+  - Added 1:1 Bahasa Indonesia translation ([`src/strings/id.json`](src/strings/id.json)) covering 100% of `en.json` keys and placeholders in calm `BRAND.md` voice, plus reactive `useLocale` / `setLocale` / `getLocale` store persisted to `localStorage` (`scribetrace.locale`) with automatic `navigator.language` detection.
+  - Added header `EN | ID` language selector (`data-testid="locale-select"`) in `AppShell.tsx`, wired live re-rendering across `App.tsx` and `MilestoneTimeline.tsx` date formatting, replaced remaining hardcoded ARIA labels (`app.sidebar.resize`, `app.toast.dismiss`), and expanded `tests-ui/strings.test.ts` with 100% key/placeholder parity and `BRAND.md` checks.
 - **Milestone Restore (`R-13`, `spec/FORMAT.md` §3/§7):**
   - Enabled typed `MilestoneRestorePayload` (`milestone_restore` with `milestone` + per-device `seen` map) across `src-core` (`event.rs`, `line.rs`, `active_view_events`, `marks_at_current_view`, `RestoreMilestone` use case) and validated against official `spec/vectors/good/milestone_restore.jsonl` plus bad restore vectors (`bad_payload_restore_not_uuid.jsonl`, `bad_payload_restore_zero_seen.jsonl`).
   - Added `before_restore` milestone auto-capture on unsaved changes (enabling append-only *restore-of-restore*), live Studio highlight/stroke rollback (`sync_studio_after_restore` in `commands.rs`, `applyRestoredMarksToStudioPaper`), Tauri `restore_milestone` IPC command, Web Storage & Mock RPC `restoreMilestone`, and the **Restore this milestone** button & confirmation toast (`history.restore.done`) in `MilestoneTimeline.tsx`.

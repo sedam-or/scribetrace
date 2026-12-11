@@ -19,7 +19,7 @@ import {
 } from "./rpc/types.ts";
 import { createPaperLinkAdapter } from "./rpc/paper-link-adapter.ts";
 import { setupReducer, type SetupState } from "./setupMachine.ts";
-import { t } from "./strings.ts";
+import { t, useLocale } from "./strings.ts";
 
 const SAMPLE_WORKSPACE_PATH = "sample://scribetrace-demo";
 
@@ -113,6 +113,7 @@ export function App({
   engagementEnabled = false,
   onTrackEvent,
 }: AppProps) {
+  useLocale();
   const sampleRpcRef = useRef<Rpc | null>(null);
   const [setupState, setSetupState] = useState<SetupState>(
     initialSetupState ?? { kind: "unconfigured" },
