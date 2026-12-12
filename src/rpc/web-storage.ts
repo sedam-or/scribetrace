@@ -1,10 +1,13 @@
 import {
   applyRestoredMarksToStudioPaper,
   buildStudioMarksForMilestone,
+  makeSpecEventUuid,
   MAX_NOTE_BYTES,
   noteHexDigest,
+  specUtcNow,
   utf8ByteLength,
 } from "../utils/studioAnnotations.ts";
+import { diffMilestonesWithWasm, parseJsonlWithWasm, type WasmParsedJsonlState } from "./wasm-bridge.ts";
 import { SAMPLE_STUDIO_PAPERS } from "./mock.ts";
 import type { Rpc } from "./rpc.ts";
 import {
@@ -300,10 +303,25 @@ export function createWebLocalStorageRpc(
 
     list_milestones: (paperId: string) => Promise.resolve([...(state.milestonesByPaper[paperId] ?? [])]),
 
-    milestone_diff: (paperId: string, fromId: string, toId: string) => {
+    milestone_diff: async (paperId: string, fromId: string, toId: string) => {
+      const history = state.historyByPaper[paperId] ?? [];
+      if (history.length > 0) {
+        const jsonl = history.map((ev) => JSON.stringify(ev)).join("\n");
+        try {
+          const wasmDiff = await diffMilestonesWithWasm(jsonl, fromId, toId);
+          if (wasmDiff) return wasmDiff;
+        } catch (err) {
+          // Fall back cleanly if legacy non-UUID events exist; rethrow milestone_missing only when absent from snapshots too.
+          if (err instanceof ZoteroError && err.code === "milestone_missing") {
+            const hasFrom = Boolean(state.snapshotsByKey[`${paperId}:${fromId}`]);
+            const hasTo = Boolean(state.snapshotsByKey[`${paperId}:${toId}`]);
+            if (!hasFrom || !hasTo) throw err;
+          }
+        }
+      }
       const fromMarks = state.snapshotsByKey[`${paperId}:${fromId}`] ?? [];
       const toMarks = state.snapshotsByKey[`${paperId}:${toId}`] ?? [];
-      return Promise.resolve(computeWebMilestoneDiff(fromId, toId, fromMarks, toMarks));
+      return computeWebMilestoneDiff(fromId, toId, fromMarks, toMarks);
     },
 
     renameMilestone: (paperId: string, milestoneId: string, label: string | null) => {
@@ -342,7 +360,7 @@ export function createWebLocalStorageRpc(
       }
 
       const history = state.historyByPaper[paperId] ?? [];
-      const ts = new Date().toISOString();
+      const ts = specUtcNow();
       const currentMarks = currentPaper
         ? buildStudioMarksForMilestone(currentPaper)
         : state.snapshotsByKey[`${paperId}:${milestones.at(-1)?.id ?? ""}`] ?? [];
@@ -354,13 +372,15 @@ export function createWebLocalStorageRpc(
       let beforeRestoreMilestone: string | null = null;
       let seq = history.length;
       if (hasChanges) {
-        beforeRestoreMilestone = `web-ms-${milestones.length + 1}`;
+        seq += 1;
+        beforeRestoreMilestone = makeSpecEventUuid(seq + 1000);
+        const beforeUpto: Record<string, number> = seq - 1 > 0 ? { "browser-local": seq - 1 } : {};
         const beforeMs: Milestone = {
           id: beforeRestoreMilestone,
           ts,
           reason: "before_restore",
           label: null,
-          upto: { "browser-local": Math.max(1, seq) },
+          upto: beforeUpto,
         };
         milestones.push(beforeMs);
         state.milestonesByPaper[paperId] = milestones;
@@ -377,10 +397,9 @@ export function createWebLocalStorageRpc(
             })),
           };
         }
-        seq += 1;
         history.push({
           v: 1,
-          id: `web-before-restore-${seq}`,
+          id: beforeRestoreMilestone,
           device: "browser-local",
           seq,
           ts,
@@ -389,7 +408,7 @@ export function createWebLocalStorageRpc(
           payload: {
             label: null,
             reason: "before_restore",
-            upto: { "browser-local": Math.max(1, seq - 1) },
+            upto: beforeUpto,
           },
         });
       }
@@ -397,7 +416,7 @@ export function createWebLocalStorageRpc(
       seq += 1;
       history.push({
         v: 1,
-        id: `web-restore-${seq}`,
+        id: makeSpecEventUuid(seq + 2000),
         device: "browser-local",
         seq,
         ts,
@@ -577,15 +596,14 @@ export function createWebLocalStorageRpc(
     recordStudioMilestone: (paperId: string, _doi: string | null, label: string | null, marks: Mark[]) => {
       const existing = state.milestonesByPaper[paperId] ?? [];
       const history = state.historyByPaper[paperId] ?? [];
-      const msId = `web-ms-${existing.length + 1}`;
-      const ts = new Date().toISOString();
+      const ts = specUtcNow();
       let seq = history.length;
 
       for (const mark of marks) {
         seq += 1;
         history.push({
           v: 1,
-          id: `web-ev-${seq}`,
+          id: makeSpecEventUuid(seq),
           device: "browser-local",
           seq,
           ts,
@@ -595,12 +613,30 @@ export function createWebLocalStorageRpc(
         });
       }
 
+      const upto: Record<string, number> = seq > 0 ? { "browser-local": seq } : {};
+      seq += 1;
+      const msId = makeSpecEventUuid(seq);
+      history.push({
+        v: 1,
+        id: msId,
+        device: "browser-local",
+        seq,
+        ts,
+        author: "Web Reader",
+        type: "milestone",
+        payload: {
+          label,
+          reason: "manual",
+          upto,
+        },
+      });
+
       const milestone: Milestone = {
         id: msId,
         ts,
         reason: "manual",
         label,
-        upto: { "browser-local": seq },
+        upto,
       };
 
       existing.push(milestone);
@@ -620,6 +656,126 @@ export function createWebLocalStorageRpc(
       }
       persist();
       return Promise.resolve({ imported: marks.length, milestone: msId });
+    },
+
+    importJsonlPaper: async (jsonlContent: string, filename?: string) => {
+      let parsed: WasmParsedJsonlState | null = null;
+      try {
+        parsed = await parseJsonlWithWasm(jsonlContent);
+      } catch {
+        parsed = null;
+      }
+
+      if (!parsed) {
+        // Graceful TS fallback if WebAssembly is unavailable.
+        const events: HistoryEvent[] = [];
+        const marksByKey = new Map<string, Mark>();
+        const msList: Milestone[] = [];
+        const notes: string[] = [];
+        let doi: string | null = null;
+        for (const line of jsonlContent.split(/\r?\n/)) {
+          const t = line.trim();
+          if (!t) continue;
+          try {
+            const obj = JSON.parse(t) as Record<string, unknown>;
+            if (obj.type === "mark_import" && obj.payload && typeof obj.payload === "object") {
+              events.push(obj as unknown as HistoryEvent);
+              const m = obj.payload as Mark;
+              marksByKey.set(m.key, m);
+            } else if (obj.type === "milestone" && obj.payload && typeof obj.payload === "object") {
+              events.push(obj as unknown as HistoryEvent);
+              const p = obj.payload as { label?: string | null; reason?: Milestone["reason"]; upto?: Record<string, number> };
+              msList.push({
+                id: String(obj.id),
+                ts: String(obj.ts ?? new Date().toISOString()),
+                reason: p.reason ?? "manual",
+                label: p.label ?? null,
+                upto: p.upto ?? {},
+              });
+            } else if (obj.type === "paper_metadata" && obj.payload && typeof obj.payload === "object") {
+              const p = obj.payload as { doi?: string | null };
+              if (p.doi !== undefined) doi = p.doi;
+            } else if (obj.type === "note_snapshot" && obj.payload && typeof obj.payload === "object") {
+              const p = obj.payload as { markdown?: string };
+              if (typeof p.markdown === "string") notes.push(p.markdown);
+            }
+          } catch {
+            // Skip malformed line cleanly.
+          }
+        }
+        parsed = {
+          events,
+          milestones: msList,
+          marks: Array.from(marksByKey.values()),
+          doi,
+          notes,
+          skippedLines: 0,
+        };
+      }
+
+      if (
+        parsed.events.length === 0 &&
+        parsed.marks.length === 0 &&
+        parsed.notes.length === 0
+      ) {
+        return null;
+      }
+
+      const rawStem = (filename ?? "")
+        .replace(/\.scribetrace\.jsonl$/i, "")
+        .replace(/\.jsonl$/i, "")
+        .replace(/[^A-Za-z0-9_.-]/g, "_")
+        .slice(0, 64);
+      const paperId =
+        rawStem ||
+        (parsed.doi
+          ? `doi_${parsed.doi.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`
+          : `imported_${Date.now().toString(36)}`);
+
+      const basePaper: StudioPaperState = state.studioByPaper[paperId]
+        ? cloneStudioPaper(state.studioByPaper[paperId]!)
+        : {
+            paperId,
+            title: parsed.doi ? `Imported archive (${parsed.doi})` : rawStem || "Imported Archive",
+            authors: null,
+            year: null,
+            doi: parsed.doi,
+            pdfUrl: null,
+            sourceLabel: "Imported .scribetrace.jsonl",
+            bodyParagraphs: [
+              "Imported from .scribetrace.jsonl archive.",
+              ...parsed.marks
+                .map((m) => m.text)
+                .filter((txt): txt is string => Boolean(txt && txt.trim())),
+            ],
+            highlights: [],
+            strokes: [],
+            updatedAt: new Date().toISOString(),
+          };
+
+      const hydratedPaper = applyRestoredMarksToStudioPaper(basePaper, parsed.marks);
+      state.studioByPaper[paperId] = hydratedPaper;
+      state.milestonesByPaper[paperId] = parsed.milestones;
+      state.historyByPaper[paperId] = parsed.events;
+
+      // Rebuild per-milestone mark snapshots from imported events so Compare & Restore work immediately.
+      for (const ms of parsed.milestones) {
+        const msMarks = new Map<string, Mark>();
+        for (const ev of parsed.events) {
+          if (ev.type === "mark_import" && (ms.upto[ev.device] ?? 0) >= ev.seq) {
+            msMarks.set(ev.payload.key, ev.payload);
+          }
+        }
+        state.snapshotsByKey[`${paperId}:${ms.id}`] = Array.from(msMarks.values());
+      }
+
+      if (parsed.notes.length > 0) {
+        state.notesByPaper[paperId] = parsed.notes[parsed.notes.length - 1]!;
+      }
+
+      state.activePaperId = paperId;
+      persist();
+      return cloneStudioPaper(hydratedPaper);
     },
 
     getActivePaperId: () => state.activePaperId,

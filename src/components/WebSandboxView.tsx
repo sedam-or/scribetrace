@@ -22,6 +22,7 @@ import { Button } from "./Button.tsx";
 import { ErrorBanner } from "./ErrorBanner.tsx";
 import { PaperStudioView } from "./PaperStudioView.tsx";
 import type { StudioSurfaceMode } from "./StudioPaperSurface.tsx";
+import { ToastNotice } from "./ToastNotice.tsx";
 
 export interface WebSandboxViewProps {
   rpc?: Rpc;
@@ -75,6 +76,7 @@ export function WebSandboxView({
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [closedNotice, setClosedNotice] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [quotaWarning, setQuotaWarning] = useState(false);
   const [localPdfEntry, setLocalPdfEntry] = useState<{ paperId: string; url: string } | null>(null);
   const [remotePdfEntry, setRemotePdfEntry] = useState<{ paperId: string; pdfUrl: string; blobUrl: string } | null>(null);
@@ -129,6 +131,27 @@ export function WebSandboxView({
       cancelled = true;
     };
   }, [rpc, webStorageMode, initialLink, initialLocalFile, initialStudioPaper]);
+
+  const handleImportJsonlChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !rpc?.importJsonlPaper) return;
+    setError(null);
+    setImportNotice(null);
+    try {
+      const text = await file.text();
+      const imported = await rpc.importJsonlPaper(text, file.name);
+      if (!imported) {
+        setError(t("web.import.jsonl.error"));
+        return;
+      }
+      setStudioPaper(imported);
+      setSavedPapers((prev) => upsertPaperInList(prev, imported));
+      setImportNotice(t("web.import.jsonl.done", { title: imported.title }));
+    } catch {
+      setError(t("web.import.jsonl.error"));
+    }
+  };
 
   // Restore cached local PDF binaries from IndexedDB when switching papers or refreshing.
   useEffect(() => {
@@ -448,21 +471,37 @@ export function WebSandboxView({
             variant="secondary"
             onClick={() => {
               onTrackEvent?.("jsonl_exported");
-              const jsonl = buildStudioJsonlExport(studioPaper, "");
-              if (typeof document !== "undefined") {
-                const blob = new Blob([jsonl], { type: "application/x-ndjson" });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `${studioPaper.paperId}.scribetrace.jsonl`;
-                a.click();
-                URL.revokeObjectURL(url);
-              }
+              void (rpc?.readNote ? rpc.readNote(studioPaper.paperId) : Promise.resolve("")).then(
+                (note) => {
+                  const jsonl = buildStudioJsonlExport(studioPaper, note);
+                  if (typeof document !== "undefined") {
+                    const blob = new Blob([jsonl], { type: "application/x-ndjson" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${studioPaper.paperId}.scribetrace.jsonl`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }
+                },
+              );
             }}
             data-testid="web-download-jsonl-btn"
           >
             {t("web.export.jsonl")}
           </Button>
+          {rpc?.importJsonlPaper && (
+            <label className="st-btn st-btn-secondary st-btn-sm st-pdf-upload-label">
+              <span>{t("web.import.jsonl")}</span>
+              <input
+                type="file"
+                accept=".jsonl,.scribetrace.jsonl,application/x-ndjson,application/json"
+                className="st-sr-only-input"
+                onChange={(event) => void handleImportJsonlChange(event)}
+                data-testid="web-import-jsonl-input"
+              />
+            </label>
+          )}
         </form>
 
         {webStorageMode && savedPapers.length > 0 && (
@@ -523,6 +562,9 @@ export function WebSandboxView({
       )}
 
       {error && <ErrorBanner title={t("paper.error.title")} body={error} />}
+      {importNotice && (
+        <ToastNotice message={importNotice} visible onDismiss={() => setImportNotice(null)} />
+      )}
 
       {closedNotice && (
         <div className="st-web-closed" role="status" data-testid="web-closed-notice">

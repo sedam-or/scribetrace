@@ -6,6 +6,7 @@ mod milestones;
 mod ports;
 mod studio_milestone;
 
+#[cfg(feature = "native-adapters")]
 pub(crate) use external_links::is_valid_doi;
 #[cfg(feature = "native-adapters")]
 pub(crate) use external_links::is_valid_zotero_key;

@@ -55,4 +55,5 @@ export interface Rpc {
     label: string | null,
     marks: Mark[],
   ): Promise<ImportReport>;
+  importJsonlPaper?(jsonl: string, filename?: string): Promise<StudioPaperState | null>;
 }

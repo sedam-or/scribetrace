@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **WebAssembly Core Parity (`scribetrace-wasm`) & `.scribetrace.jsonl` Bidirectional Import:**
+  - Extended `src-wasm/src/lib.rs` with zero-`unsafe` linear-memory C-ABI exports (`st_input_ptr`, `st_output_ptr`, `st_eval`) and `parse_jsonl_to_state` backed directly by `scribetrace-core` (`classify_line`, `merge_events`, `visible`, `sort_for_display`, `milestones`, `marks_at_current_view`, `compute_milestone_diff`).
+  - Added [`tools/build-wasm.mjs`](tools/build-wasm.mjs) (`wasm32-unknown-unknown` release build into lazy-split [`src/rpc/wasm-bytes.generated.ts`](src/rpc/wasm-bytes.generated.ts)) and [`src/rpc/wasm-bridge.ts`](src/rpc/wasm-bridge.ts), wired into `pnpm build:web` and `.github/workflows/deploy-web.yml` with zero extra Cargo/npm dependencies.
+  - Updated `createWebLocalStorageRpc` (`src/rpc/web-storage.ts`) to emit spec-valid UUIDs and UTC timestamps (`specUtcNow`), route `milestone_diff` through `diffMilestonesWithWasm`, and added `importJsonlPaper` + **Import `.scribetrace.jsonl`** UI (`WebSandboxView.tsx`, `en.json`, `id.json`) so `.scribetrace.jsonl` archives import seamlessly into Web Studio `localStorage` with full timeline & diff support.
+  - Added WASM parity & round-trip import tests in [`tests-ui/wasmParity.test.tsx`](tests-ui/wasmParity.test.tsx).
 - **Full Bahasa Indonesia Localization & Live Language Switcher (`src/strings/id.json`, `src/strings.ts`, `AppShell.tsx`):**
   - Added 1:1 Bahasa Indonesia translation ([`src/strings/id.json`](src/strings/id.json)) covering 100% of `en.json` keys and placeholders in calm `BRAND.md` voice, plus reactive `useLocale` / `setLocale` / `getLocale` store persisted to `localStorage` (`scribetrace.locale`) with automatic `navigator.language` detection.
   - Added header `EN | ID` language selector (`data-testid="locale-select"`) in `AppShell.tsx`, wired live re-rendering across `App.tsx` and `MilestoneTimeline.tsx` date formatting, replaced remaining hardcoded ARIA labels (`app.sidebar.resize`, `app.toast.dismiss`), and expanded `tests-ui/strings.test.ts` with 100% key/placeholder parity and `BRAND.md` checks.

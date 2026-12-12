@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
-    "build:web": "pnpm build && node tools/build-web-bundle.mjs",
+    "build:web": "node tools/build-wasm.mjs && pnpm build && node tools/build-web-bundle.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "node tools/lint-ui-boundaries.mjs && node --test \"tools/*.test.mjs\"",
     "test": "tsc -p tsconfig.test.json && node --test \".test-out/tests-ui/*.test.js\""

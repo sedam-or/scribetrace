@@ -6,10 +6,13 @@ on:
     paths:
       - 'website/**'
       - 'src/**'
+      - 'src-core/**'
+      - 'src-wasm/**'
       - 'index.html'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'vite.config.ts'
+      - 'tools/build-wasm.mjs'
       - 'tools/build-web-bundle.mjs'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
@@ -35,6 +38,11 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - name: Setup Rust toolchain (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Setup Node & pnpm
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

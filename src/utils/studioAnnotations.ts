@@ -152,9 +152,20 @@ export function buildStudioMarksForMilestone(paper: StudioPaperState): Mark[] {
   return [...hlMarks, ...inkMarks];
 }
 
+export function makeSpecEventUuid(seq: number): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `00000000-0000-4000-8000-${seq.toString(16).padStart(12, "0")}`;
+}
+
+export function specUtcNow(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 /** Formats all Studio annotations & notes into clean `.scribetrace.jsonl` lines for browser download. */
 export function buildStudioJsonlExport(paper: StudioPaperState, noteText: string): string {
-  const now = new Date().toISOString();
+  const now = specUtcNow();
   const device = "studio-local";
   const marks = buildStudioMarksForMilestone(paper);
   const events: Array<Record<string, unknown>> = [];
@@ -163,7 +174,7 @@ export function buildStudioJsonlExport(paper: StudioPaperState, noteText: string
   for (const mark of marks) {
     events.push({
       v: 1,
-      id: `studio-ev-${seq}`,
+      id: makeSpecEventUuid(seq),
       device,
       seq,
       ts: mark.added ?? now,
@@ -177,7 +188,7 @@ export function buildStudioJsonlExport(paper: StudioPaperState, noteText: string
   if (paper.doi) {
     events.push({
       v: 1,
-      id: `studio-ev-${seq}`,
+      id: makeSpecEventUuid(seq),
       device,
       seq,
       ts: now,
@@ -191,7 +202,7 @@ export function buildStudioJsonlExport(paper: StudioPaperState, noteText: string
   if (noteText.trim()) {
     events.push({
       v: 1,
-      id: `studio-ev-${seq}`,
+      id: makeSpecEventUuid(seq),
       device,
       seq,
       ts: now,
@@ -204,7 +215,7 @@ export function buildStudioJsonlExport(paper: StudioPaperState, noteText: string
 
   events.push({
     v: 1,
-    id: `studio-ms-${seq}`,
+    id: makeSpecEventUuid(seq),
     device,
     seq,
     ts: now,
@@ -262,7 +273,7 @@ function mapMarkColorToStudio(color: string | null | undefined): StudioHighlight
 export function applyRestoredMarksToStudioPaper(
   paper: StudioPaperState,
   restoredMarks: Mark[],
-  now = new Date().toISOString(),
+  now = specUtcNow(),
 ): StudioPaperState {
   const restoredKeys = new Set(restoredMarks.map((m) => m.key));
   const nextHighlights: StudioHighlight[] = paper.highlights
