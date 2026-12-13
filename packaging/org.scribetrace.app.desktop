@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ScribeTrace
+GenericName=Scholarly Reading & Annotation Studio
+Comment=Remember how your reading changed. Local-first paper annotation, milestone diffs, and Zotero 7 history.
+Exec=env MALLOC_ARENA_MAX=2 G_SLICE=always-malloc WEBKIT_DISABLE_DMABUF_RENDERER=1 JSC_useDFGJIT=0 JSC_useFTLJIT=0 scribetrace %U
+Icon=org.scribetrace.app
+Terminal=false
+Categories=Office;Education;Science;Literature;
+Keywords=Zotero;PDF;Research;Highlights;Obsidian;Notes;
+StartupWMClass=scribetrace
+StartupNotify=true

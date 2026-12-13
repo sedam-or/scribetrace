@@ -1,0 +1,18 @@
+pkgbase = scribetrace
+	pkgdesc = Local-first scholarly reading and annotation studio with milestone history
+	pkgver = 0.2.2
+	pkgrel = 1
+	url = https://github.com/sedam-or/scribetrace
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	makedepends = cargo
+	makedepends = nodejs>=22
+	makedepends = pnpm
+	depends = gtk3
+	depends = webkit2gtk-4.1
+	depends = libayatana-appindicator
+	source = scribetrace-0.2.2.tar.gz::https://github.com/sedam-or/scribetrace/archive/refs/tags/v0.2.2.tar.gz
+	sha256sums = SKIP
+
+pkgname = scribetrace

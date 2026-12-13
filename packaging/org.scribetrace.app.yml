@@ -1,0 +1,35 @@
+id: org.scribetrace.app
+runtime: org.gnome.Platform
+runtime-version: "47"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node22
+command: scribetrace
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=home
+  - --talk-name=org.freedesktop.portal.Desktop
+modules:
+  - name: scribetrace
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node22/bin
+      env:
+        CARGO_HOME: /run/build/scribetrace/.cargo
+    build-commands:
+      - corepack enable
+      - pnpm install --frozen-lockfile --offline
+      - pnpm build
+      - cargo build --release --locked -p scribetrace-shell -p scribetrace-cli
+      - install -Dm755 target/release/scribetrace /app/bin/scribetrace
+      - install -Dm755 target/release/scribetrace-cli /app/bin/scribetrace-cli
+      - install -Dm644 packaging/org.scribetrace.app.desktop /app/share/applications/org.scribetrace.app.desktop
+      - install -Dm644 packaging/org.scribetrace.app.metainfo.xml /app/share/metainfo/org.scribetrace.app.metainfo.xml
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/org.scribetrace.app.png
+    sources:
+      - type: dir
+        path: ..

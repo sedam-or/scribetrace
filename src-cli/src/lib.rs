@@ -11,8 +11,8 @@ use std::io::Write;
 use std::path::Path;
 
 use scribetrace_core::adapters::FsHistoryStore;
-use scribetrace_core::application::HistoryStore;
-use scribetrace_core::domain::{Event, EventBody, PaperId};
+use scribetrace_core::application::{list_milestones, HistoryStore};
+use scribetrace_core::domain::{marks_at_cut, Event, EventBody, MilestoneReason, PaperId};
 
 /// Everything is fine.
 pub const EXIT_OK: u8 = 0;
@@ -25,8 +25,9 @@ const USAGE: &str = "\
 scribetrace-cli: read-only checks and export for a ScribeTrace project folder
 
 usage:
-  scribetrace-cli check  <folder>             judge every history line; exit 1 if any is bad
-  scribetrace-cli export <folder> [paper-id]  print the current marks as Markdown
+  scribetrace-cli check    <folder>                     judge every history line; exit 1 if any is bad
+  scribetrace-cli export   <folder> [paper-id]          print the current marks as Markdown
+  scribetrace-cli timeline <folder> [--paper <id>]      print milestones, reasons, and mark counts
   scribetrace-cli --help | --version
 
 check prints one line per paper:
@@ -82,6 +83,29 @@ fn dispatch(args: &[String], out: &mut dyn Write) -> Result<u8, String> {
             }
             export(folder, paper, out)
         }
+        Some("timeline") => {
+            let folder = it.next().ok_or("timeline needs a folder")?;
+            let paper = match it.next() {
+                None => None,
+                Some("--paper") => {
+                    let id = it.next().ok_or("--paper needs a paper id")?;
+                    if it.next().is_some() {
+                        return Err("unexpected extra arguments after --paper <id>".into());
+                    }
+                    Some(id)
+                }
+                Some(other) if other.starts_with('-') => {
+                    return Err(format!("unknown flag {:?}", clean_line(other)));
+                }
+                Some(id) => {
+                    if it.next().is_some() {
+                        return Err("timeline takes a folder and at most one paper id".into());
+                    }
+                    Some(id)
+                }
+            };
+            timeline(folder, paper, out)
+        }
         Some(other) => Err(format!("unknown command {:?}", clean_line(other))),
     }
 }
@@ -135,19 +159,23 @@ fn check(folder: &str, out: &mut dyn Write) -> Result<u8, String> {
     })
 }
 
-fn export(folder: &str, paper: Option<&str>, out: &mut dyn Write) -> Result<u8, String> {
-    let store = open_store(folder)?;
+fn resolve_papers(store: &FsHistoryStore, paper: Option<&str>) -> Result<Vec<PaperId>, String> {
     let known = store.list_papers().map_err(|e| e.to_string())?;
-    let papers: Vec<PaperId> = match paper {
+    match paper {
         Some(id) => {
             let id = PaperId::new(id).map_err(|e| e.to_string())?;
             if !known.contains(&id) {
                 return Err(format!("no such paper {:?}", id.as_str()));
             }
-            vec![id]
+            Ok(vec![id])
         }
-        None => known,
-    };
+        None => Ok(known),
+    }
+}
+
+fn export(folder: &str, paper: Option<&str>, out: &mut dyn Write) -> Result<u8, String> {
+    let store = open_store(folder)?;
+    let papers = resolve_papers(&store, paper)?;
     for (n, paper) in papers.iter().enumerate() {
         let report = store.read_report(paper).map_err(|e| e.to_string())?;
         if n > 0 {
@@ -155,6 +183,53 @@ fn export(folder: &str, paper: Option<&str>, out: &mut dyn Write) -> Result<u8, 
         }
         out.write_all(render_paper(paper, &report.visible_events).as_bytes())
             .map_err(io_err)?;
+    }
+    Ok(EXIT_OK)
+}
+
+fn reason_label(reason: MilestoneReason) -> &'static str {
+    match reason {
+        MilestoneReason::Import => "import",
+        MilestoneReason::Refresh => "refresh",
+        MilestoneReason::Session => "session",
+        MilestoneReason::Manual => "manual",
+        MilestoneReason::BeforeRestore => "before_restore",
+    }
+}
+
+fn timeline(folder: &str, paper: Option<&str>, out: &mut dyn Write) -> Result<u8, String> {
+    let store = open_store(folder)?;
+    let papers = resolve_papers(&store, paper)?;
+    for (n, paper) in papers.iter().enumerate() {
+        if n > 0 {
+            writeln!(out).map_err(io_err)?;
+        }
+        writeln!(out, "# Paper {}", paper.as_str()).map_err(io_err)?;
+        let report = store.read_report(paper).map_err(|e| e.to_string())?;
+        let ms_list = list_milestones(&store, paper).map_err(|e| e.to_string())?;
+        if ms_list.is_empty() {
+            writeln!(out, "  no milestones").map_err(io_err)?;
+            continue;
+        }
+        for ms in ms_list {
+            let count = marks_at_cut(&report.visible_events, &ms.upto).len();
+            let label = ms
+                .label
+                .as_deref()
+                .map(clean_line)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "(unnamed)".to_owned());
+            writeln!(
+                out,
+                "  {}  {}  marks:{}  {}  ({})",
+                clean_line(&ms.ts),
+                reason_label(ms.reason),
+                count,
+                label,
+                clean_line(&ms.id),
+            )
+            .map_err(io_err)?;
+        }
     }
     Ok(EXIT_OK)
 }

@@ -121,12 +121,45 @@ fn help_and_version_exit_0() {
 }
 
 #[test]
+fn timeline_matches_golden() {
+    let (code, out, err) = cli(&["timeline", sample().to_str().unwrap()]);
+    assert_eq!(code, 0);
+    assert_eq!(err, "");
+    assert_golden("timeline.txt", &out);
+}
+
+#[test]
+fn timeline_paper_flag_and_usage_errors() {
+    let s = sample();
+    let s = s.to_str().unwrap();
+    let (code, out, err) = cli(&["timeline", s, "--paper", "z_ABCD1234"]);
+    assert_eq!(code, 0);
+    assert_eq!(err, "");
+    assert!(out.contains("# Paper z_ABCD1234"));
+    assert!(out.contains("marks:2"));
+    assert!(!out.contains("h_0f3a9c"));
+
+    for bad in [
+        vec!["timeline"],
+        vec!["timeline", s, "--paper"],
+        vec!["timeline", s, "--bogus"],
+        vec!["timeline", s, "--paper", "missing_paper"],
+    ] {
+        let (code, out, err) = cli(&bad);
+        assert_eq!(code, 2, "{bad:?}");
+        assert_eq!(out, "", "{bad:?}");
+        assert!(err.starts_with("scribetrace-cli: "), "{bad:?}: {err}");
+    }
+}
+
+#[test]
 fn commands_never_change_the_folder() {
     let dir = tempfile::tempdir().unwrap();
     copy_dir(&sample(), dir.path());
     let before = snapshot(dir.path());
     cli(&["check", dir.path().to_str().unwrap()]);
     cli(&["export", dir.path().to_str().unwrap()]);
+    cli(&["timeline", dir.path().to_str().unwrap()]);
     assert_eq!(snapshot(dir.path()), before);
 }
 

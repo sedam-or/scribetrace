@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.scribetrace.app</id>
+  <name>ScribeTrace</name>
+  <summary>Remember how your reading changed</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <description>
+    <p>
+      ScribeTrace is a local-first scholarly reading and annotation studio. Highlight sentences, sketch margin ink notes, keep plain Markdown notes, and compare reading milestones over time in open JSONL files inside your own project folder.
+    </p>
+    <p>
+      Nothing leaves your computer. ScribeTrace reads optional highlights from Zotero 7 on the same machine only when you click.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.scribetrace.app.desktop</launchable>
+  <url type="homepage">https://sedam-or.github.io/scribetrace/</url>
+  <url type="bugtracker">https://github.com/sedam-or/scribetrace/issues</url>
+  <url type="vcs-browser">https://github.com/sedam-or/scribetrace</url>
+  <developer id="io.github.sedam-or">
+    <name>sedam-or and ScribeTrace Contributors</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.2.2" date="2026-12-02" />
+    <release version="0.2.0" date="2026-12-02" />
+    <release version="0.1.0" date="2026-12-01" />
+  </releases>
+</component>

@@ -1,0 +1,41 @@
+# Maintainer: sedam-or and ScribeTrace Contributors
+pkgname=scribetrace
+pkgver=0.2.2
+pkgrel=1
+pkgdesc="Local-first scholarly reading and annotation studio with milestone history"
+arch=('x86_64' 'aarch64')
+url="https://github.com/sedam-or/scribetrace"
+license=('Apache-2.0')
+depends=('gtk3' 'webkit2gtk-4.1' 'libayatana-appindicator')
+makedepends=('cargo' 'nodejs>=22' 'pnpm')
+source=("${pkgname}-${pkgver}.tar.gz::https://github.com/sedam-or/scribetrace/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "${CARCH}-unknown-linux-gnu"
+  pnpm install --frozen-lockfile
+}
+
+build() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  pnpm build
+  cargo build --release --frozen -p scribetrace-shell -p scribetrace-cli
+}
+
+check() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  cargo test --frozen -p scribetrace-core -p scribetrace-cli
+}
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  install -Dm755 "target/release/scribetrace" "${pkgdir}/usr/bin/scribetrace"
+  install -Dm755 "target/release/scribetrace-cli" "${pkgdir}/usr/bin/scribetrace-cli"
+  install -Dm644 "packaging/org.scribetrace.app.desktop" "${pkgdir}/usr/share/applications/org.scribetrace.app.desktop"
+  install -Dm644 "packaging/org.scribetrace.app.metainfo.xml" "${pkgdir}/usr/share/metainfo/org.scribetrace.app.metainfo.xml"
+  install -Dm644 "src-tauri/icons/128x128.png" "${pkgdir}/usr/share/icons/hicolor/128x128/apps/org.scribetrace.app.png"
+  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

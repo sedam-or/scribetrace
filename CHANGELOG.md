@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **CLI Timeline Command, Linux Packaging & Visual Regression Suite (Issue #9):**
+  - Added read-only `scribetrace-cli timeline <folder> [--paper <id>]` (`src-cli/src/lib.rs`) printing terminal-safe milestone timestamps, reasons, mark counts, labels, and IDs, paired with golden test coverage (`src-cli/tests/golden/timeline.txt`) and usage/read-only safety assertions (`src-cli/tests/cli.rs`).
+  - Added Linux distribution manifests under `packaging/`: `org.scribetrace.app.desktop`, AppStream `org.scribetrace.app.metainfo.xml`, Flatpak `org.scribetrace.app.yml`, and AUR `packaging/aur/PKGBUILD` + `.SRCINFO`, validated automatically by [`tools/packaging.test.mjs`](tools/packaging.test.mjs) inside `pnpm lint`.
+  - Added multi-theme (`light`, `sepia`, `dark`) WCAG AA/AAA token contrast & responsive `420x500` / `Full Reader` layout checks in [`tests-ui/visualRegression.test.tsx`](tests-ui/visualRegression.test.tsx), paired with headless Chrome verification on `dist-pages/`.
 - **WebAssembly Core Parity (`scribetrace-wasm`) & `.scribetrace.jsonl` Bidirectional Import:**
   - Extended `src-wasm/src/lib.rs` with zero-`unsafe` linear-memory C-ABI exports (`st_input_ptr`, `st_output_ptr`, `st_eval`) and `parse_jsonl_to_state` backed directly by `scribetrace-core` (`classify_line`, `merge_events`, `visible`, `sort_for_display`, `milestones`, `marks_at_current_view`, `compute_milestone_diff`).
   - Added [`tools/build-wasm.mjs`](tools/build-wasm.mjs) (`wasm32-unknown-unknown` release build into lazy-split [`src/rpc/wasm-bytes.generated.ts`](src/rpc/wasm-bytes.generated.ts)) and [`src/rpc/wasm-bridge.ts`](src/rpc/wasm-bridge.ts), wired into `pnpm build:web` and `.github/workflows/deploy-web.yml` with zero extra Cargo/npm dependencies.
