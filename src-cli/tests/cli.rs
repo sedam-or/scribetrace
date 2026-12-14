@@ -92,6 +92,18 @@ fn clean_project_exits_0() {
 }
 
 #[test]
+fn check_exits_1_and_names_truncated_json_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let paper = dir.path().join(".scribetrace/papers/z_TRUNC111");
+    std::fs::create_dir_all(&paper).unwrap();
+    let vector = include_str!("../../spec/vectors/bad/not_json_truncated.jsonl");
+    std::fs::write(paper.join("dev-a.jsonl"), vector).unwrap();
+    let (code, out, _) = cli(&["check", dir.path().to_str().unwrap()]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("bad 1 [not_json 1]"), "{out}");
+}
+
+#[test]
 fn usage_errors_exit_2_with_a_message_on_stderr() {
     let s = sample();
     let s = s.to_str().unwrap();

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Truncated JSON Test Vector & CLI Check Coverage (Issue #12):**
+  - Added [`spec/vectors/bad/not_json_truncated.jsonl`](spec/vectors/bad/not_json_truncated.jsonl) and registered `"bad/not_json_truncated.jsonl"` (`"expect": "not_json"`) in [`spec/vectors/manifest.json`](spec/vectors/manifest.json) to cover mid-JSON line truncation under `FORMAT.md` §5.
+  - Added `check_exits_1_and_names_truncated_json_line` in [`src-cli/tests/cli.rs`](src-cli/tests/cli.rs) verifying `scribetrace-cli check <folder>` exits with `1` and reports `bad 1 [not_json 1]`.
 - **CLI Timeline Command, Linux Packaging & Visual Regression Suite (Issue #9):**
   - Added read-only `scribetrace-cli timeline <folder> [--paper <id>]` (`src-cli/src/lib.rs`) printing terminal-safe milestone timestamps, reasons, mark counts, labels, and IDs, paired with golden test coverage (`src-cli/tests/golden/timeline.txt`) and usage/read-only safety assertions (`src-cli/tests/cli.rs`).
   - Added Linux distribution manifests under `packaging/`: `org.scribetrace.app.desktop`, AppStream `org.scribetrace.app.metainfo.xml`, Flatpak `org.scribetrace.app.yml`, and AUR `packaging/aur/PKGBUILD` + `.SRCINFO`, validated automatically by [`tools/packaging.test.mjs`](tools/packaging.test.mjs) inside `pnpm lint`.

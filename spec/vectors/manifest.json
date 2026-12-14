@@ -134,6 +134,10 @@
       "expect": "not_json"
     },
     {
+      "file": "bad/not_json_truncated.jsonl",
+      "expect": "not_json"
+    },
+    {
       "file": "bad/not_object.jsonl",
       "expect": "not_object"
     },
