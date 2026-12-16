@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **CLI Usage Exit Codes (`scribetrace-cli --help`, GitHub Issue #9):**
+  - Added the `exit codes:` section (`0`, `1`, `2`) to `USAGE` in [`src-cli/src/lib.rs`](src-cli/src/lib.rs) matching [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §9 (`0  all lines are fine`, `1  damaged lines were found (check)`, `2  usage or read error`).
+  - Extended `help_and_version_exit_0` in [`src-cli/tests/cli.rs`](src-cli/tests/cli.rs) to assert all three documented exit codes appear in `--help` output.
 - **Truncated JSON Test Vector & CLI Check Coverage (Issue #12):**
   - Added [`spec/vectors/bad/not_json_truncated.jsonl`](spec/vectors/bad/not_json_truncated.jsonl) and registered `"bad/not_json_truncated.jsonl"` (`"expect": "not_json"`) in [`spec/vectors/manifest.json`](spec/vectors/manifest.json) to cover mid-JSON line truncation under `FORMAT.md` §5.
   - Added `check_exits_1_and_names_truncated_json_line` in [`src-cli/tests/cli.rs`](src-cli/tests/cli.rs) verifying `scribetrace-cli check <folder>` exits with `1` and reports `bad 1 [not_json 1]`.

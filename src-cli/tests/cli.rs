@@ -127,6 +127,10 @@ fn help_and_version_exit_0() {
     let (code, out, _) = cli(&["--help"]);
     assert_eq!(code, 0);
     assert!(out.contains("usage:"));
+    assert!(out.contains("exit codes:"));
+    assert!(out.contains("0  all lines are fine"));
+    assert!(out.contains("1  damaged lines were found"));
+    assert!(out.contains("2  usage or read error"));
     let (code, out, _) = cli(&["--version"]);
     assert_eq!(code, 0);
     assert!(out.starts_with("scribetrace-cli "));

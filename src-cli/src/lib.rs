@@ -38,6 +38,11 @@ check prints one line per paper:
   unknown lines of a type this version does not know (kept, not a problem)
   bad     lines skipped, with a count per reason code in [brackets]
 
+exit codes:
+  0  all lines are fine
+  1  damaged lines were found (check)
+  2  usage or read error
+
 The folder is never changed. Format: spec/FORMAT.md (unstable v0).
 ";
 
