@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Troubleshooting Guide String Parity Check (Issue #17):**
+  - Aligned [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §12 row 4 verbatim with `history.skipped_lines` (`"{count} damaged lines were skipped. Your files were not changed."`) in `src/strings/en.json` and marked the two AppImage rows as general symptoms without changing `src/strings/en.json`.
+  - Added `USER-GUIDE §12 troubleshooting quotes real en.json messages verbatim` in [`tests-ui/strings.test.ts`](tests-ui/strings.test.ts).
 - **No-DOI & No-PDF Zotero Stand-in Fixture (Issue #11):**
   - Added [`tests/fixtures/zotero-no-doi/`](tests/fixtures/zotero-no-doi/items_all.json) containing a synthetic Zotero item (`N0D01PDF`) with no `DOI` field and no PDF attachment while leaving `tests/fixtures/zotero/` and `zotero-standin` loopback binding untouched.
   - Added `test_list_papers_no_doi_and_no_pdf_fixture` in [`src-core/tests/standin_replay_test.rs`](src-core/tests/standin_replay_test.rs) verifying `ZoteroHttp::list_papers` reports `doi_display: None`, `attachment_key: None`, `marks_count: 0`, and `NoDoi`/`NoPdf` link availability.

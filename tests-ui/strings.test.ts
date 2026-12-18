@@ -208,3 +208,34 @@ test("setLocale switches t() between EN and ID immediately and AppShell exposes 
     setLocale(original);
   }
 });
+
+test("USER-GUIDE §12 troubleshooting quotes real en.json messages verbatim", () => {
+  const guide = readFileSync("docs/USER-GUIDE.md", "utf8");
+  const sectionMatch = guide.match(/## 12\. Troubleshooting\r?\n([\s\S]*?)(?:\r?\n\r?\nReport problems|$)/);
+  assert.ok(sectionMatch?.[1], "Missing §12 Troubleshooting section in docs/USER-GUIDE.md");
+
+  const enValues = new Set(
+    Object.entries(rawStrings)
+      .filter(([k, v]) => k !== "_meta" && typeof v === "string")
+      .map(([, v]) => v as string),
+  );
+
+  const rows = sectionMatch[1]
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("|"))
+    .slice(2);
+  assert.ok(rows.length >= 4, "Expected troubleshooting rows in docs/USER-GUIDE.md §12");
+
+  for (const row of rows) {
+    const col1 = (row.split("|")[1] ?? "").trim();
+    const quoted = col1.match(/^"(.+)"$/);
+    if (quoted?.[1]) {
+      assert.ok(
+        enValues.has(quoted[1]),
+        `Troubleshooting row "${quoted[1]}" does not appear verbatim in src/strings/en.json`,
+      );
+    } else {
+      assert.match(col1, /general symptom/i, `Unquoted row must state it is a general symptom: ${col1}`);
+    }
+  }
+});

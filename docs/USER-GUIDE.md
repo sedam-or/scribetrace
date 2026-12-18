@@ -74,8 +74,8 @@ No account, no telemetry, no background process. The only network contact is a r
 | "Zotero cannot be reached" | Start Zotero and keep it open; press Check again. |
 | "Zotero said no" | Zotero is running but its access setting is off: tick it (step 1 above); press Check again. |
 | "Zotero did not answer" | Close any open Zotero dialog, then press Check again. |
-| "N damaged lines were skipped" | Your files were not changed. Run `scribetrace-cli check <folder>` to see where. |
-| The AppImage does not start, and mentions WebKitGTK or `libwebkit2gtk` | Install the WebKitGTK 4.1 runtime (section 2), then start it again. |
-| The AppImage does not start, and mentions FUSE | Run `APPIMAGE_EXTRACT_AND_RUN=1 ./ScribeTrace_<version>_amd64.AppImage`. |
+| "{count} damaged lines were skipped. Your files were not changed." | Run `scribetrace-cli check <folder>` to see where. |
+| General symptom: the AppImage does not start, and mentions WebKitGTK or `libwebkit2gtk` | Install the WebKitGTK 4.1 runtime (section 2), then start it again. |
+| General symptom: the AppImage does not start, and mentions FUSE | Run `APPIMAGE_EXTRACT_AND_RUN=1 ./ScribeTrace_<version>_amd64.AppImage`. |
 
 Report problems at <https://github.com/sedam-or/scribetrace/issues>. Do not paste paper text or notes you want to keep private.
