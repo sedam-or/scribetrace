@@ -1,0 +1,52 @@
+[
+  {
+    "key": "N0D01PDF",
+    "version": 1,
+    "library": {
+      "type": "user",
+      "id": 0,
+      "name": "My Library",
+      "links": {
+        "self": {
+          "href": "http://localhost:23119/api/users/0",
+          "type": "application/json"
+        }
+      }
+    },
+    "links": {
+      "self": {
+        "href": "http://localhost:23119/api/users/0/items/N0D01PDF",
+        "type": "application/json"
+      }
+    },
+    "meta": {
+      "creatorSummary": "Example et al.",
+      "parsedDate": "2026",
+      "numChildren": 0
+    },
+    "data": {
+      "key": "N0D01PDF",
+      "version": 1,
+      "itemType": "journalArticle",
+      "title": "Synthetic Field Notes on Offline Memory",
+      "date": "2026",
+      "publicationTitle": "Journal of Invented Examples",
+      "creators": [
+        {
+          "firstName": "Ada",
+          "lastName": "Example",
+          "creatorType": "author"
+        },
+        {
+          "firstName": "Nora",
+          "lastName": "Invented",
+          "creatorType": "author"
+        }
+      ],
+      "tags": [],
+      "relations": {},
+      "dateAdded": "2026-11-10T09:00:00Z",
+      "dateModified": "2026-11-10T09:00:00Z"
+    }
+  }
+]

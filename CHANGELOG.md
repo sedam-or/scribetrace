@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **No-DOI & No-PDF Zotero Stand-in Fixture (Issue #11):**
+  - Added [`tests/fixtures/zotero-no-doi/`](tests/fixtures/zotero-no-doi/items_all.json) containing a synthetic Zotero item (`N0D01PDF`) with no `DOI` field and no PDF attachment while leaving `tests/fixtures/zotero/` and `zotero-standin` loopback binding untouched.
+  - Added `test_list_papers_no_doi_and_no_pdf_fixture` in [`src-core/tests/standin_replay_test.rs`](src-core/tests/standin_replay_test.rs) verifying `ZoteroHttp::list_papers` reports `doi_display: None`, `attachment_key: None`, `marks_count: 0`, and `NoDoi`/`NoPdf` link availability.
 - **CLI Usage Exit Codes (`scribetrace-cli --help`, GitHub Issue #9):**
   - Added the `exit codes:` section (`0`, `1`, `2`) to `USAGE` in [`src-cli/src/lib.rs`](src-cli/src/lib.rs) matching [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §9 (`0  all lines are fine`, `1  damaged lines were found (check)`, `2  usage or read error`).
   - Extended `help_and_version_exit_0` in [`src-cli/tests/cli.rs`](src-cli/tests/cli.rs) to assert all three documented exit codes appear in `--help` output.

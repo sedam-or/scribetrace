@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use scribetrace_core::adapters::{FsHistoryStore, SystemClock, UuidGenerator, ZoteroHttp};
-use scribetrace_core::application::{HistoryStore, ImportMarks, ZoteroSource};
+use scribetrace_core::application::{
+    HistoryStore, ImportMarks, LinkAvailabilityCode, PaperLinkAvailability, ZoteroSource,
+};
 use scribetrace_core::domain::{DeviceId, EventBody, PaperId};
 use zotero_standin::StandIn;
 
@@ -28,6 +30,36 @@ fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     }
     out.sort();
     out
+}
+
+fn no_doi_fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/zotero-no-doi")
+}
+
+#[test]
+fn test_list_papers_no_doi_and_no_pdf_fixture() {
+    let server = StandIn::start(no_doi_fixtures(), 0).unwrap();
+    let zotero = ZoteroHttp::new(server.port());
+
+    let papers = zotero.list_papers().unwrap();
+    assert_eq!(papers.len(), 1, "Expected 1 invented paper without DOI/PDF");
+
+    let paper = &papers[0];
+    assert_eq!(paper.id, "z_N0D01PDF");
+    assert_eq!(paper.title, "Synthetic Field Notes on Offline Memory");
+    assert_eq!(paper.authors.as_deref(), Some("Example et al."));
+    assert_eq!(paper.year.as_deref(), Some("2026"));
+    assert_eq!(paper.doi_display, None);
+    assert_eq!(paper.attachment_key, None);
+    assert_eq!(paper.marks_count, 0);
+    assert_eq!(
+        paper.link_availability,
+        PaperLinkAvailability {
+            doi: LinkAvailabilityCode::NoDoi,
+            pdf: LinkAvailabilityCode::NoPdf,
+            item: LinkAvailabilityCode::Available,
+        }
+    );
 }
 
 #[test]
