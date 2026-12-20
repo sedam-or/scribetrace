@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -305,4 +306,54 @@ test("createMockRpc tracks approved workspaces and createSampleRpc exposes sampl
   assert.equal(samplePapers.length, 3);
   const milestones = await sampleRpc.list_milestones?.(samplePapers[0]!.id);
   assert.ok((milestones?.length ?? 0) > 0);
+});
+
+test("SetupView exposes accessible names and CSS defines visible focus rings for all controls (Issue #15)", () => {
+  const html = renderToStaticMarkup(
+    <SetupView
+      state={{ kind: "error", workspacePath: "/ws/alpha", errorCode: "refused" }}
+      onChooseFolder={() => {}}
+      onConnect={() => {}}
+      onBackToSetup={() => {}}
+      onTrySample={() => {}}
+      onQuickOpenPaper={() => {}}
+      onQuickOpenLocalPdf={() => {}}
+    />,
+  );
+
+  assert.match(
+    html,
+    /<input[^>]*aria-label="Paste DOI \(10\.xxxx\/\.\.\.\), arXiv link, or paper URL"[^>]*data-testid="onboarding-link-input"/,
+  );
+  assert.match(
+    html,
+    /<button[^>]*type="submit"[^>]*data-testid="onboarding-open-paper-btn"[^>]*>Open in Studio<\/button>/,
+  );
+  assert.match(
+    html,
+    /<button[^>]*type="button"[^>]*data-testid="try-sample-btn"[^>]*>Try with Sample Project<\/button>/,
+  );
+  assert.match(
+    html,
+    /<label[^>]*class="[^"]*st-pdf-upload-label[^"]*"[^>]*>Open local PDF<input[^>]*data-testid="onboarding-pdf-file-input"/,
+  );
+  assert.match(html, />Check again<\/button>/);
+  assert.match(
+    html,
+    /<button[^>]*type="button"[^>]*data-testid="back-to-setup-btn"[^>]*>Back to setup<\/button>/,
+  );
+  assert.match(
+    html,
+    /<button[^>]*type="button"[^>]*data-testid="choose-folder-btn"[^>]*>Choose folder<\/button>/,
+  );
+  assert.match(
+    html,
+    /<button[^>]*type="button"[^>]*data-testid="connect-btn"[^>]*>Connect to Zotero<\/button>/,
+  );
+
+  const mainCss = readFileSync("src/main.css", "utf8");
+  assert.match(mainCss, /\.st-input:focus-visible\s*\{[\s\S]*?outline:\s*2px solid var\(--st-color-focus-ring\)/);
+  assert.match(mainCss, /\.st-btn:focus-visible[\s\S]*?outline:\s*2px solid var\(--st-color-focus-ring\)/);
+  assert.match(mainCss, /\.st-pdf-upload-label:focus-within\s*\{[\s\S]*?outline:\s*2px solid var\(--st-color-focus-ring\)/);
+  assert.match(mainCss, /\.st-pdf-upload-label:has\(:focus-visible\)\s*\{[\s\S]*?outline:\s*2px solid var\(--st-color-focus-ring\)/);
 });

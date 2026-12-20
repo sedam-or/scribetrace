@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Setup Screen Keyboard Accessibility Audit & Upload Focus Ring Fix (Issue #15):**
+  - Audited every interactive control across `AppShell`, `SetupView`, `FolderPicker`, and `Button` and added visible `:focus-within` / `:has(:focus-visible)` focus outlines to `.st-pdf-upload-label` in [`src/main.css`](src/main.css) so keyboard-tabbed `"Open local PDF"` and upload buttons render clear focus rings.
+  - Added accessible-name and focus-ring CSS assertions for `SetupView` controls in [`tests-ui/setupMachine.test.tsx`](tests-ui/setupMachine.test.tsx).
 - **Troubleshooting Guide String Parity Check (Issue #17):**
   - Aligned [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §12 row 4 verbatim with `history.skipped_lines` (`"{count} damaged lines were skipped. Your files were not changed."`) in `src/strings/en.json` and marked the two AppImage rows as general symptoms without changing `src/strings/en.json`.
   - Added `USER-GUIDE §12 troubleshooting quotes real en.json messages verbatim` in [`tests-ui/strings.test.ts`](tests-ui/strings.test.ts).

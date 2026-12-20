@@ -1507,6 +1507,19 @@ body {
   overflow: hidden;
   cursor: pointer;
 }
+.st-pdf-upload-label:focus-within {
+  outline: 2px solid var(--st-color-focus-ring);
+  outline-offset: 2px;
+}
+@supports selector(:has(:focus-visible)) {
+  .st-pdf-upload-label:focus-within {
+    outline: none;
+  }
+  .st-pdf-upload-label:has(:focus-visible) {
+    outline: 2px solid var(--st-color-focus-ring);
+    outline-offset: 2px;
+  }
+}
 
 /* Paper Studio Workbench */
 .st-studio-root {
