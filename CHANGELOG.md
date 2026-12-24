@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Windows Manual Validation Report Template (Issue #2):**
+  - Added [`docs/validation/REPORT-TEMPLATE-WINDOWS.md`](docs/validation/REPORT-TEMPLATE-WINDOWS.md) covering Windows version, Zotero 7 version, ScribeTrace build name, and pass/fail checklists for [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §3 and §4 with no fields for names, emails, or paper titles.
+  - Linked the template from the untested note in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §2.
 - **Setup Screen Keyboard Accessibility Audit & Upload Focus Ring Fix (Issue #15):**
   - Audited every interactive control across `AppShell`, `SetupView`, `FolderPicker`, and `Button` and added visible `:focus-within` / `:has(:focus-visible)` focus outlines to `.st-pdf-upload-label` in [`src/main.css`](src/main.css) so keyboard-tabbed `"Open local PDF"` and upload buttons render clear focus rings.
   - Added accessible-name and focus-ring CSS assertions for `SetupView` controls in [`tests-ui/setupMachine.test.tsx`](tests-ui/setupMachine.test.tsx).
