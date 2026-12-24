@@ -121,7 +121,7 @@ test("Zotero error mapping asserts verbatim copy and setting name (R-04)", () =>
   assert.equal(errTooLarge.title, "That answer was too large");
   assert.equal(
     errTooLarge.body,
-    "Zotero sent more data than ScribeTrace accepts in one go. Nothing was imported.",
+    "Zotero sent more data than ScribeTrace accepts at once. Nothing was imported. Check your Zotero library size or press Check again.",
   );
 
   // 6. Bad answer (malformed JSON or unexpected non-200)

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Zotero Error Wording Review (`en.json` & `id.json`, Issue #5):**
+  - Updated `zotero.error.too_large.body` in [`src/strings/en.json`](src/strings/en.json) and [`src/strings/id.json`](src/strings/id.json) to use plainer phrasing (`"at once"`) and give a clear next step (`"Check your Zotero library size or press Check again."`), updating the matching assertion in [`tests-ui/setupMachine.test.tsx`](tests-ui/setupMachine.test.tsx).
 - **Windows Manual Validation Report Template (Issue #2):**
   - Added [`docs/validation/REPORT-TEMPLATE-WINDOWS.md`](docs/validation/REPORT-TEMPLATE-WINDOWS.md) covering Windows version, Zotero 7 version, ScribeTrace build name, and pass/fail checklists for [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §3 and §4 with no fields for names, emails, or paper titles.
   - Linked the template from the untested note in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md) §2.

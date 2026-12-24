@@ -69,7 +69,7 @@
   "zotero.error.version.title": "Versi Zotero ini belum didukung",
   "zotero.error.version.body": "Zotero membalas dengan format yang belum dikenali ScribeTrace. Tidak ada yang diimpor atau diubah. Laporkan versi Zotero Anda di github.com/sedam-or/scribetrace/issues.",
   "zotero.error.too_large.title": "Respons Zotero terlalu besar",
-  "zotero.error.too_large.body": "Zotero mengirim data melebihi batas sekali baca ScribeTrace. Tidak ada yang diimpor.",
+  "zotero.error.too_large.body": "Zotero mengirim data melebihi batas sekali baca ScribeTrace. Tidak ada yang diimpor. Periksa ukuran pustaka Zotero Anda atau tekan Periksa lagi.",
   "zotero.error.bad_answer.title": "Jawaban Zotero tidak terduga",
   "zotero.error.bad_answer.body": "Zotero membalas dengan format yang tidak sesuai harapan ScribeTrace. Tidak ada yang diimpor. Pastikan Zotero berjalan normal, lalu tekan Periksa lagi.",
   "zotero.error.internal.title": "ScribeTrace tidak dapat mengakses berkas riwayatnya",

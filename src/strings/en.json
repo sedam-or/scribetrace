@@ -73,7 +73,7 @@
   "zotero.error.version.title": "This Zotero version is not supported yet",
   "zotero.error.version.body": "Zotero answered in a format ScribeTrace does not know. Nothing was imported and nothing was changed. Please report your Zotero version at github.com/sedam-or/scribetrace/issues.",
   "zotero.error.too_large.title": "That answer was too large",
-  "zotero.error.too_large.body": "Zotero sent more data than ScribeTrace accepts in one go. Nothing was imported.",
+  "zotero.error.too_large.body": "Zotero sent more data than ScribeTrace accepts at once. Nothing was imported. Check your Zotero library size or press Check again.",
   "zotero.error.bad_answer.title": "Unexpected answer from Zotero",
   "zotero.error.bad_answer.body": "Zotero answered in a way ScribeTrace did not expect. Nothing was imported. Make sure Zotero is running normally, then press Check again.",
   "zotero.error.internal.title": "ScribeTrace could not use its history files",
