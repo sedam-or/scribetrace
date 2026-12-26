@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] (Target: v0.2.3)
 ### Added
+- **Walking-Skeleton E2E README Reproducibility (Issue #16):**
+  - Updated [`e2e/README.md`](e2e/README.md) with the exact prerequisites checked by `e2e/run-linux.sh`, `e2e/test_walking_skeleton.mjs`, and `.github/workflows/e2e.yml` (`webkitgtk-webdriver`, `xdotool`, `xvfb`, `tauri-driver`), the exact build-and-run command (`pnpm build && cargo build --release -p scribetrace-shell --features custom-protocol && ./e2e/run-linux.sh --release`), and the expected green output from `main` (`d3f4c72`, Run `51539515059`).
 - **Zotero Error Wording Review (`en.json` & `id.json`, Issue #5):**
   - Updated `zotero.error.too_large.body` in [`src/strings/en.json`](src/strings/en.json) and [`src/strings/id.json`](src/strings/id.json) to use plainer phrasing (`"at once"`) and give a clear next step (`"Check your Zotero library size or press Check again."`), updating the matching assertion in [`tests-ui/setupMachine.test.tsx`](tests-ui/setupMachine.test.tsx).
 - **Windows Manual Validation Report Template (Issue #2):**

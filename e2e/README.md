@@ -35,46 +35,37 @@ e2e/
 
 ## 3. How to Run Locally
 
-### Prerequisites (Linux)
+### Prerequisites (Checked by `e2e/run-linux.sh` and `e2e/test_walking_skeleton.mjs`)
+- **Node.js `>= 22`** and **pnpm** (to build UI assets in `dist/` and execute `node e2e/test_walking_skeleton.mjs`)
+- **Rust toolchain** (to build `scribetrace-shell` and run `test-support/zotero-standin`)
+- **Virtual display:** either an active `DISPLAY` or `xvfb-run` (`xvfb`)
+- **WebDriver & GTK window check:** `tauri-driver` (`cargo install tauri-driver --locked`), `WebKitWebDriver` (`webkitgtk-webdriver` on Ubuntu), `libwebkit2gtk-4.1-dev`, and `xdotool`
+
 ```bash
-sudo apt-get install -y xvfb webkit2gtk-driver libwebkit2gtk-4.1-dev
+# Ubuntu system packages matching .github/workflows/e2e.yml
+sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+  libwebkit2gtk-4.1-dev webkitgtk-webdriver xvfb xdotool \
+  build-essential curl libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 cargo install tauri-driver --locked
 ```
 
-### Running the Test
+### Build and Run
 ```bash
-# 1. Build the release binary
-cargo build --release
+pnpm install --frozen-lockfile && pnpm build && cargo build --release -p scribetrace-shell --features custom-protocol && ./e2e/run-linux.sh --release
+```
 
-# 2. Execute the E2E test runner
-./e2e/run-linux.sh --release
+Note: `e2e/run-linux.sh` accepts `--release` (default) or `--debug`, sets headless WebKitGTK/Mesa env flags per `ADR 0014`, and automatically wraps `node e2e/test_walking_skeleton.mjs` with `xvfb-run` when `DISPLAY` is unset. If the binary is not yet built, it exits `0` in harness dry-run mode.
+
+### Expected Passing Output (`main` at `d3f4c72`, `ubuntu-latest` Run `51539515059`)
+```text
+[PERF PASS] Cold start 927ms <= 2000ms target.
+[PERF PASS] Normalized idle memory 158.31 MB <= 200 MB ADR 0014 budget (raw software-GL tree 214.43 MB <= 250 MB cap).
+[E2E PASS] Real window, cold start, idle memory, setup-view, and non-freezing dialog proof verified successfully!
+   WALKING SKELETON E2E TEST: ALL ASSERTIONS PASSED!
 ```
 
 ---
 
 ## 4. GitHub Actions CI Integration
 
-Wired into GitHub Actions (`.github/workflows/e2e.yml`) running on `ubuntu-latest`:
-```yaml
-name: Linux E2E (Real Window)
-on:
-  push:
-    branches: ["main"]
-  pull_request:
-    branches: ["main"]
-
-jobs:
-  e2e-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - name: Install WebKitWebDriver & Xvfb
-        run: sudo apt-get update && sudo apt-get install -y xvfb webkit2gtk-driver libwebkit2gtk-4.1-dev
-      - name: Install tauri-driver
-        run: cargo install tauri-driver --locked
-      - name: Build ScribeTrace
-        run: cargo build --release
-      - name: Run E2E Test Suite
-        run: ./e2e/run-linux.sh --release
-```
+The live workflow lives in [`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) and runs on `ubuntu-latest` for every push and pull request targeting `main`. It caches `tauri-driver`, runs `pnpm build`, builds `cargo build --release -p scribetrace-shell --features custom-protocol`, checks the release binary for forbidden `SEC-37` test flags, and executes `./e2e/run-linux.sh --release`.
